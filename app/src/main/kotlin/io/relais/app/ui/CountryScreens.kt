@@ -27,24 +27,31 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +101,9 @@ import io.relais.api.Ids
 import io.relais.app.data.CountryPrefs
 import io.relais.app.data.DisasterInfo
 import io.relais.app.data.FeedMetaEntity
+import io.relais.app.data.Preload
+import io.relais.app.data.Preloaded
+import io.relais.app.data.TrustedUrls
 import io.relais.app.data.prefix
 import io.relais.api.Scope
 import kotlinx.coroutines.flow.flowOf
@@ -430,14 +440,63 @@ fun ManageFollowingScreen(nav: Nav) {
 
 // --- Following: one feed (theme-compose.md 12.3) -----------------------------------------------
 
+/** Subject filter for Following: narrows the combined feed to chosen followed items, locally. */
+data class FollowingSubjectFilter(
+    val countryIds: Set<Long> = emptySet(),
+    val disasterIds: Set<Long> = emptySet(),
+    val sourceIds: Set<Long> = emptySet(),
+    val topicIds: Set<Long> = emptySet(),
+) {
+    val count: Int get() = countryIds.size + disasterIds.size + sourceIds.size + topicIds.size
+    val isEmpty: Boolean get() = count == 0
+}
+
+/** Whether [report] belongs to any of the followed subjects selected in this filter. */
+internal fun FollowingSubjectFilter.matches(
+    report: ReportEntity,
+    reportTopics: Map<Long, Set<Long>> = emptyMap(),
+): Boolean {
+    if (isEmpty) return true
+    return (report.primaryCountryId != null && report.primaryCountryId in countryIds) ||
+        report.disasters.orEmpty().any { it.id in disasterIds } ||
+        report.sources.any { it.id in sourceIds } ||
+        reportTopics[report.id].orEmpty().any { it in topicIds }
+}
+
+/** Progress of an on-demand "Keep PDFs on this phone" batch from Following. */
+data class BatchKeepProgress(val done: Int, val total: Int)
+
+/**
+ * PDFs of [reports] eligible for an on-demand offline download: trusted ReliefWeb URL, not yet
+ * on the phone, under [Preload.MAX_FILE_BYTES], deduplicated, up to [limit] newest.
+ */
+internal fun pendingOfflinePdfs(
+    reports: List<ReportEntity>,
+    pdfsOnPhone: Set<String>,
+    limit: Int = Preload.MAX_FILES,
+): List<Preload.Item> {
+    val seen = HashSet<String>()
+    return reports.asSequence()
+        .mapNotNull { report ->
+            val pdf = report.pdf ?: return@mapNotNull null
+            if (pdf.url in pdfsOnPhone) return@mapNotNull null
+            if (!TrustedUrls.isFileUrl(pdf.url)) return@mapNotNull null
+            if (pdf.size != null && pdf.size > Preload.MAX_FILE_BYTES) return@mapNotNull null
+            if (!seen.add(pdf.url)) return@mapNotNull null
+            Preload.Item(report.id, pdf.url, pdf.size)
+        }
+        .take(limit)
+        .toList()
+}
+
 /** The feed of what is followed: documents of the followed countries and crises, once each. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class FollowingViewModel(private val c: AppContainer) : ViewModel() {
-    val rows: StateFlow<List<FollowedRow>?> = c.dao.observeFollowedRows()
+    val rows: StateFlow<List<FollowedRow>?> = c.repository.observeFollowedRows()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val sources: StateFlow<List<io.relais.app.data.FollowedSourceEntity>> = c.dao.observeFollowedSources()
+    val sources: StateFlow<List<Pair<io.relais.app.data.FollowedSourceEntity, Int>>> = c.repository.observeFollowedSourceRows()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val crises: StateFlow<List<io.relais.app.data.FollowedDisasterRow>> = c.dao.observeFollowedDisasterRows()
+    val crises: StateFlow<List<io.relais.app.data.FollowedDisasterRow>> = c.repository.observeFollowedDisasterRows()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val topics: StateFlow<List<io.relais.app.data.FollowedTopicEntity>> = c.dao.observeFollowedTopics()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -447,6 +506,9 @@ class FollowingViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     private val selected = MutableStateFlow(PageFilter.ALL)
+    val subjectFilter = MutableStateFlow(FollowingSubjectFilter())
+    val keepProgress = MutableStateFlow<BatchKeepProgress?>(null)
+    private var keepJob: kotlinx.coroutines.Job? = null
 
     /** With an appname, the feed; without one, the feed's headlines on the followed countries (lot 3, C). */
     val hasAccess: StateFlow<Boolean> = c.repository.access.stateIn(viewModelScope, SharingStarted.Eagerly, c.repository.hasAccess)
@@ -479,14 +541,22 @@ class FollowingViewModel(private val c: AppContainer) : ViewModel() {
     val filter: StateFlow<PageFilter> = combine(selected, filters) { f, list -> if (f in list) f else PageFilter.ALL }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PageFilter.ALL)
 
-    /** From the phone: what the daily sync and the pages brought; null until read. */
-    val feed: StateFlow<List<ReportEntity>?> = selected.flatMapLatest { f ->
+    private val reportTopics: Flow<Map<Long, Set<Long>>> = c.dao.observeFollowedReportTopics().map { list ->
+        list.groupBy({ it.reportId }, { it.topicId }).mapValues { it.value.toSet() }
+    }
+
+    private val rawFeed: Flow<List<ReportEntity>?> = selected.flatMapLatest { f ->
         val tab = f.tab
         if (tab == null) {
             mostReadUrls.mapLatest { urls -> runCatching { c.repository.reportsByUrls(urls) }.getOrDefault(emptyList()) }
         } else {
             c.dao.observeFollowingFeed(tab.formatIds.isEmpty(), tab.formatIds.ifEmpty { listOf(-1L) }, tab.includesHeadlines, FEED_LIMIT)
         }
+    }
+
+    /** From the phone: what the daily sync and the pages brought; null until read. */
+    val feed: StateFlow<List<ReportEntity>?> = combine(rawFeed, subjectFilter, reportTopics) { list, sf, rt ->
+        list?.let { if (sf.isEmpty) it else it.filter { r -> sf.matches(r, rt) } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
@@ -501,6 +571,43 @@ class FollowingViewModel(private val c: AppContainer) : ViewModel() {
         selected.value = f
         // Another filter starts at the top of its list, the row still under the top bar.
         viewModelScope.launch { if (listState.firstVisibleItemIndex > 1) listState.scrollToItem(1) }
+    }
+
+    fun setSubjectFilter(f: FollowingSubjectFilter) {
+        if (f == subjectFilter.value) return
+        subjectFilter.value = f
+        viewModelScope.launch { if (listState.firstVisibleItemIndex > 1) listState.scrollToItem(1) }
+    }
+
+    fun clearSubjectFilter() = setSubjectFilter(FollowingSubjectFilter())
+
+    fun isMetered(): Boolean = c.pdfs.isMetered()
+
+    /** Downloads [items] sequentially on demand, reading their text in the background. */
+    fun keepPdfsOffline(items: List<Preload.Item>, onFinished: (saved: Int) -> Unit) {
+        if (items.isEmpty() || keepJob?.isActive == true) return
+        keepJob = c.scope.launch {
+            var saved = 0
+            try {
+                items.forEachIndexed { index, item ->
+                    keepProgress.value = BatchKeepProgress(index + 1, items.size)
+                    val res = c.pdfs.download(item.url, item.reportId, Preload.MAX_FILE_BYTES)
+                    if (res is Preloaded.Saved) {
+                        saved++
+                        c.pdfText.extractLater(item.url, item.reportId, res.file)
+                    }
+                }
+                onFinished(saved)
+            } finally {
+                keepProgress.value = null
+            }
+        }
+    }
+
+    fun cancelKeepOffline() {
+        keepJob?.cancel()
+        keepJob = null
+        keepProgress.value = null
     }
 
     /** Pull to refresh: the grouped sync, one request for every followed country. */
@@ -522,10 +629,11 @@ class FollowingViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FollowingScreen(nav: Nav) {
     val container = LocalContext.current.container
+    val context = LocalContext.current
     val vm = viewModel { FollowingViewModel(container) }
     val sources by vm.sources.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
@@ -534,31 +642,60 @@ fun FollowingScreen(nav: Nav) {
     val feed by vm.feed.collectAsStateWithLifecycle()
     val filters by vm.filters.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val subjectFilter by vm.subjectFilter.collectAsStateWithLifecycle()
+    val keepProgress by vm.keepProgress.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val lastSyncAt by vm.lastSyncAt.collectAsStateWithLifecycle()
     val hasAccess by vm.hasAccess.collectAsStateWithLifecycle()
     val headlines by vm.headlines.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
+    val scope = rememberCoroutineScope()
     val pull = rememberPull(lastSyncAt, snackbar) { vm.refresh() }
     val groups = remember(feed) { feed.orEmpty().let(::twinGroups) }
     val list = vm.listState
+    val pdfsOnPhone = LocalPdfsOnPhone.current
+    val offline = LocalOffline.current
+    val pendingPdfs = remember(feed, pdfsOnPhone) { pendingOfflinePdfs(feed.orEmpty(), pdfsOnPhone) }
+    var showSubjectSheet by remember { mutableStateOf(false) }
+    var confirmKeepOffline by remember { mutableStateOf(false) }
 
-    ScreenScaffold(title = stringResource(R.string.following_title), onSettings = nav::settings, snackbarHostState = snackbar) { padding ->
+    ScreenScaffold(
+        title = stringResource(R.string.following_title),
+        onSettings = nav::settings,
+        actions = {
+            if (hasAccess && !offline && pendingPdfs.isNotEmpty() && keepProgress == null) {
+                IconButton(onClick = { confirmKeepOffline = true }, modifier = Modifier.testTag("following_keep_offline")) {
+                    Icon(Icons.Rounded.DownloadForOffline, contentDescription = stringResource(R.string.following_keep_offline))
+                }
+            }
+        },
+        snackbarHostState = snackbar,
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             LoadErrorBanner(error, onRetry = { vm.refresh() }, onOpenSettings = nav::settings, persistent = feed.isNullOrEmpty(), snackbar = snackbar)
+            keepProgress?.let { kp ->
+                StatusLine(
+                    text = stringResource(R.string.following_keep_progress, kp.done, kp.total),
+                    actionLabel = stringResource(R.string.report_cancel),
+                    onAction = vm::cancelKeepOffline,
+                    onClose = vm::cancelKeepOffline,
+                )
+            }
             Refreshable(loading = loading, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize().testTag("page_following"), state = list) {
                     val countries = rows ?: return@LazyColumn
-                    if (countries.isEmpty() && crises.isEmpty() && sources.isEmpty() && topics.isEmpty()) {
+                    val totalFollowed = countries.size + crises.size + sources.size + topics.size
+                    if (totalFollowed == 0) {
                         item(key = "empty") { FollowEmpty(nav) }
                         return@LazyColumn
                     }
                     item(key = "followed") {
                         FollowedLine(
-                            countries.map { FollowedName(it.name, "following_name_country_${it.countryId}") { nav.country(it.countryId, it.name) } } +
-                                crises.map { FollowedName(crisisShort(it.disaster.name), "following_name_crisis_${it.disaster.disasterId}") { nav.crisis(it.disaster.disasterId, it.disaster.name) } } +
-                                sources.map { source -> FollowedName(source.shortname, "following_name_source_${source.sourceId}") { nav.source(source.sourceId, source.shortname) } } +
+                            countries.map { FollowedName(it.name, "following_name_country_${it.countryId}", it.newCount) { nav.country(it.countryId, it.name) } } +
+                                crises.map { FollowedName(crisisShort(it.disaster.name), "following_name_crisis_${it.disaster.disasterId}", it.newCount) { nav.crisis(it.disaster.disasterId, it.disaster.name) } } +
+                                sources.map { (source, newCount) -> FollowedName(source.shortname, "following_name_source_${source.sourceId}", newCount) { nav.source(source.sourceId, source.shortname) } } +
                                 topics.map { t -> FollowedName(t.title, "following_name_topic_${t.topicId}") { nav.topic(t.topicId, t.title) } },
                             onManage = nav::manageFollowing,
                         )
@@ -566,17 +703,41 @@ fun FollowingScreen(nav: Nav) {
                     if (!hasAccess) {
                         // Headlines mode (lot 3, C): the feed's headlines on the followed
                         // countries, under a line that says what an appname adds.
-                        headlinesOnly(headlines, nav)
+                        headlinesOnly(headlines, nav, rowActions)
                         return@LazyColumn
                     }
-                    stickyHeader(key = "filters") { FilterRow(filters, filter, vm::select) }
+                    stickyHeader(key = "filters") {
+                        FilterRow(
+                            filters,
+                            filter,
+                            vm::select,
+                            sheetCount = subjectFilter.count,
+                            onSheet = if (totalFollowed > 1) ({ showSubjectSheet = true }) else null,
+                        )
+                    }
+                    if (!subjectFilter.isEmpty) {
+                        item(key = "active_subjects") {
+                            FollowingActiveFilters(
+                                filter = subjectFilter,
+                                countries = countries,
+                                crises = crises,
+                                sources = sources.map { it.first },
+                                topics = topics,
+                                onChange = vm::setSubjectFilter,
+                            )
+                        }
+                    }
                     val reports = feed ?: return@LazyColumn
                     if (reports.isEmpty() && !loading) {
                         item(key = "none") {
-                            EmptyState(
-                                if (filter == PageFilter.ALL) stringResource(R.string.following_feed_nothing)
-                                else stringResource(R.string.following_feed_none, stringResource(filter.label).lowercase()),
-                            )
+                            if (!subjectFilter.isEmpty) {
+                                EmptyState(stringResource(R.string.following_filter_none), stringResource(R.string.results_clear_filters), vm::clearSubjectFilter)
+                            } else {
+                                EmptyState(
+                                    if (filter == PageFilter.ALL) stringResource(R.string.following_feed_nothing)
+                                    else stringResource(R.string.following_feed_none, stringResource(filter.label).lowercase()),
+                                )
+                            }
                         }
                     }
                     // Each line keeps its main country ("Sudan +7"); new since the last visit: the dot.
@@ -586,11 +747,154 @@ fun FollowingScreen(nav: Nav) {
                             report,
                             onClick = { nav.report(report.id) },
                             isNew = report.dateCreated > vm.previousVisit,
+                            isRead = rowActions.isRead(report),
+                            isSaved = rowActions.isSaved(report),
+                            onToggleSave = { rowActions.toggleSave(report) },
                             extra = if (group.others.isEmpty()) null else { { AlsoIn(group.others, onOpen = { nav.report(it) }) } },
+                            menu = { close -> rowActions.Menu(report, close) },
                         )
                     }
                 }
             }
+        }
+    }
+
+    if (showSubjectSheet) {
+        val countries = rows.orEmpty()
+        ModalBottomSheet(onDismissRequest = { showSubjectSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            FollowingFilterSheet(
+                current = subjectFilter,
+                countries = countries,
+                crises = crises,
+                sources = sources,
+                topics = topics,
+                onApply = { vm.setSubjectFilter(it); showSubjectSheet = false },
+                onClear = { vm.clearSubjectFilter(); showSubjectSheet = false },
+            )
+        }
+    }
+
+    if (confirmKeepOffline && pendingPdfs.isNotEmpty()) {
+        val knownBytes = pendingPdfs.mapNotNull { it.bytes }.sum()
+        val sizeText = if (knownBytes > 0) Display.size(knownBytes) else null
+        val base = if (sizeText != null) {
+            stringResource(R.string.following_keep_dialog_body, sizeText)
+        } else {
+            stringResource(R.string.following_keep_dialog_body_unknown)
+        }
+        val body = if (vm.isMetered()) "$base ${stringResource(R.string.following_keep_dialog_metered)}" else base
+        AlertDialog(
+            onDismissRequest = { confirmKeepOffline = false },
+            title = { Text(pluralStringResource(R.plurals.following_keep_dialog_title, pendingPdfs.size, pendingPdfs.size)) },
+            text = { Text(body) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val batch = pendingPdfs
+                        confirmKeepOffline = false
+                        vm.keepPdfsOffline(batch) { saved ->
+                            val msg = if (saved > 0) {
+                                context.resources.getQuantityString(R.plurals.following_keep_done, saved, saved)
+                            } else {
+                                context.getString(R.string.following_keep_none_saved)
+                            }
+                            scope.launch { snackbar.showSnackbar(msg) }
+                        }
+                    },
+                    modifier = Modifier.testTag("following_keep_confirm"),
+                ) { Text(stringResource(R.string.report_download)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmKeepOffline = false }) { Text(stringResource(R.string.report_not_now)) }
+            },
+        )
+    }
+}
+
+/** Active subject filters in Following as removable chips under the filter row. */
+@Composable
+private fun FollowingActiveFilters(
+    filter: FollowingSubjectFilter,
+    countries: List<FollowedRow>,
+    crises: List<io.relais.app.data.FollowedDisasterRow>,
+    sources: List<io.relais.app.data.FollowedSourceEntity>,
+    topics: List<io.relais.app.data.FollowedTopicEntity>,
+    onChange: (FollowingSubjectFilter) -> Unit,
+) {
+    val countryNames = countries.associate { it.countryId to it.name }
+    val crisisNames = crises.associate { it.disaster.disasterId to crisisShort(it.disaster.name) }
+    val sourceNames = sources.associate { it.sourceId to it.shortname }
+    val topicNames = topics.associate { it.topicId to it.title }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = Space.screen),
+        modifier = Modifier.fillMaxWidth().testTag("following_active_filters"),
+    ) {
+        items(filter.countryIds.toList(), key = { "fc$it" }) { id ->
+            RemovableChip(countryNames[id] ?: id.toString()) { onChange(filter.copy(countryIds = filter.countryIds - id)) }
+        }
+        items(filter.disasterIds.toList(), key = { "fd$it" }) { id ->
+            RemovableChip(crisisNames[id] ?: id.toString()) { onChange(filter.copy(disasterIds = filter.disasterIds - id)) }
+        }
+        items(filter.sourceIds.toList(), key = { "fs$it" }) { id ->
+            RemovableChip(sourceNames[id] ?: id.toString()) { onChange(filter.copy(sourceIds = filter.sourceIds - id)) }
+        }
+        items(filter.topicIds.toList(), key = { "ft$it" }) { id ->
+            RemovableChip(topicNames[id] ?: id.toString()) { onChange(filter.copy(topicIds = filter.topicIds - id)) }
+        }
+    }
+}
+
+/** Sheet to filter the Following feed by followed countries, crises, organizations or topics. */
+@Composable
+internal fun FollowingFilterSheet(
+    current: FollowingSubjectFilter,
+    countries: List<FollowedRow>,
+    crises: List<io.relais.app.data.FollowedDisasterRow>,
+    sources: List<Pair<io.relais.app.data.FollowedSourceEntity, Int>>,
+    topics: List<io.relais.app.data.FollowedTopicEntity>,
+    onApply: (FollowingSubjectFilter) -> Unit,
+    onClear: () -> Unit,
+) {
+    var draft by remember(current) { mutableStateOf(current) }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("following_filter_sheet")) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.following_filter_title), style = MaterialTheme.typography.titleSmall)
+            if (countries.isNotEmpty()) {
+                SheetGroup(stringResource(R.string.following_filter_countries))
+                val names = countries.associate { it.countryId to it.name }
+                ChipGroup(countries.map { it.countryId to it.newCount }, draft.countryIds, { names[it] ?: it.toString() }) { id ->
+                    draft = draft.copy(countryIds = if (id in draft.countryIds) draft.countryIds - id else draft.countryIds + id)
+                }
+            }
+            if (crises.isNotEmpty()) {
+                SheetGroup(stringResource(R.string.following_crises))
+                val names = crises.associate { it.disaster.disasterId to crisisShort(it.disaster.name) }
+                ChipGroup(crises.map { it.disaster.disasterId to it.newCount }, draft.disasterIds, { names[it] ?: it.toString() }) { id ->
+                    draft = draft.copy(disasterIds = if (id in draft.disasterIds) draft.disasterIds - id else draft.disasterIds + id)
+                }
+            }
+            if (sources.isNotEmpty()) {
+                SheetGroup(stringResource(R.string.following_organizations))
+                val names = sources.associate { it.first.sourceId to it.first.shortname }
+                ChipGroup(sources.map { it.first.sourceId to it.second }, draft.sourceIds, { names[it] ?: it.toString() }) { id ->
+                    draft = draft.copy(sourceIds = if (id in draft.sourceIds) draft.sourceIds - id else draft.sourceIds + id)
+                }
+            }
+            if (topics.isNotEmpty()) {
+                SheetGroup(stringResource(R.string.topics_section))
+                val names = topics.associate { it.topicId to it.title }
+                ChipGroup(topics.map { it.topicId to 0 }, draft.topicIds, { names[it] ?: it.toString() }) { id ->
+                    draft = draft.copy(topicIds = if (id in draft.topicIds) draft.topicIds - id else draft.topicIds + id)
+                }
+            }
+        }
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.filter_clear_all)) }
+            Button(onClick = { onApply(draft) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.filter_show_results)) }
         }
     }
 }
@@ -606,7 +910,7 @@ internal fun headlinesOnFollowed(headlines: List<ReportEntity>, followed: List<S
 }
 
 /** Following without an appname: the line, then the headlines, or why there are none. */
-private fun LazyListScope.headlinesOnly(headlines: List<ReportEntity>?, nav: Nav) {
+private fun LazyListScope.headlinesOnly(headlines: List<ReportEntity>?, nav: Nav, rowActions: ReportRowActions) {
     item(key = "headlines_only") {
         Text(
             stringResource(R.string.following_headlines_only),
@@ -622,12 +926,18 @@ private fun LazyListScope.headlinesOnly(headlines: List<ReportEntity>?, nav: Nav
         }
     }
     items(list, key = { "h" + it.id }) { report ->
-        DocumentRow(report, onClick = { nav.report(report.id) }, title = report.displayTitle)
+        DocumentRow(
+            report,
+            onClick = { nav.report(report.id) },
+            isRead = rowActions.isRead(report),
+            title = report.displayTitle,
+            menu = { close -> rowActions.Menu(report, close) },
+        )
     }
 }
 
-/** A name on the line of what is followed, and the page it opens. */
-internal data class FollowedName(val label: String, val tag: String, val open: () -> Unit)
+/** A name on the line of what is followed, its new-document count, and the page it opens. */
+internal data class FollowedName(val label: String, val tag: String, val newCount: Int = 0, val open: () -> Unit)
 
 /**
  * A followed country in Following: its kind, its name, what is new and the last report, then
@@ -659,8 +969,9 @@ internal fun FollowedCountryRow(row: io.relais.app.data.FollowedRow, onClick: ()
 }
 
 /**
- * What is followed, on one line: the names that fit, each opening its page (revue-ux-v0.3.md,
- * change 6), then "+N" for the others, which opens Manage like the button.
+ * What is followed, on one line: the names that fit (with their new-document count in primary
+ * when non-zero), each opening its page (revue-ux-v0.3.md, change 6), then "+N" for the others,
+ * which opens Manage like the button.
  */
 @Composable
 internal fun FollowedLine(names: List<FollowedName>, onManage: () -> Unit) {
@@ -670,15 +981,24 @@ internal fun FollowedLine(names: List<FollowedName>, onManage: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.screen, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
             val width = constraints.maxWidth
-            val labels = names.map { it.label }
+            val labels = names.map { if (it.newCount > 0) "${it.label} ${it.newCount}" else it.label }
             val shown = remember(labels, width, style) {
                 fitCount(labels, width) { measurer.measure(it, style, softWrap = false, maxLines = 1, constraints = androidx.compose.ui.unit.Constraints(maxWidth = width)).hasVisualOverflow }
             }
             Row(Modifier.testTag("following_line"), verticalAlignment = Alignment.CenterVertically) {
                 names.take(shown).forEachIndexed { i, name ->
                     if (i > 0) Text(", ", style = style, color = cs.onSurfaceVariant)
+                    val text = buildAnnotatedString {
+                        append(name.label)
+                        if (name.newCount > 0) {
+                            append(" ")
+                            withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.SemiBold)) {
+                                append(name.newCount.toString())
+                            }
+                        }
+                    }
                     Text(
-                        name.label,
+                        text,
                         style = style,
                         color = cs.onSurface,
                         maxLines = 1,
@@ -1058,6 +1378,7 @@ internal fun FollowChip(following: Boolean, onClick: () -> Unit) {
 private fun ScopeContent(name: String, state: CountryState, vm: CountryViewModel, nav: Nav, snackbar: SnackbarHostState, modifier: Modifier) {
     val feed by vm.feed.collectAsStateWithLifecycle()
     val groups = remember(feed) { feed?.reports.orEmpty().let(::twinGroups) }
+    val rowActions = rememberReportRowActions(snackbar)
     var showSheet by remember { mutableStateOf(false) }
     // Kept by the view model: Back from a report comes back to the same place (13/11).
     val list = vm.listState
@@ -1099,10 +1420,14 @@ private fun ScopeContent(name: String, state: CountryState, vm: CountryViewModel
                         report,
                         onClick = { nav.report(report.id) },
                         isNew = report.dateCreated > vm.previousVisit,
+                        isRead = rowActions.isRead(report),
+                        isSaved = rowActions.isSaved(report),
+                        onToggleSave = { rowActions.toggleSave(report) },
                         // The country stays on a crisis's or an organization's rows (13.1).
                         inCountry = !vm.isCrisis && !vm.isSource,
                         onSourcePage = vm.scope.id.takeIf { vm.isSource },
                         extra = if (group.others.isEmpty()) null else { { AlsoIn(group.others, onOpen = { nav.report(it) }) } },
+                        menu = { close -> rowActions.Menu(report, close) },
                     )
                 }
                 if (f.reports.isNotEmpty() && state.filter.tab != null) {

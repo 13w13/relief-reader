@@ -335,6 +335,7 @@ fun ReportScreen(id: Long, jumpToBlock: Int, nav: Nav, fromHeadline: Boolean = f
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
     val listState = rememberLazyListState()
     var restored by rememberSaveable { mutableStateOf(false) }
     // The app's own first scroll is done (above): a rotation keeps it.
@@ -678,7 +679,16 @@ fun ReportScreen(id: Long, jumpToBlock: Int, nav: Nav, fromHeadline: Boolean = f
                         ReportRow.Links -> Links(report)
                         ReportRow.SameCountry -> Column {
                             SectionHeader(stringResource(R.string.report_same_country))
-                            state.sameCountry.forEach { DocumentRow(it, onClick = { nav.report(it.id) }) }
+                            state.sameCountry.forEach { r ->
+                                DocumentRow(
+                                    r,
+                                    onClick = { nav.report(r.id) },
+                                    isRead = rowActions.isRead(r),
+                                    isSaved = rowActions.isSaved(r),
+                                    onToggleSave = { rowActions.toggleSave(r) },
+                                    menu = { close -> rowActions.Menu(r, close) },
+                                )
+                            }
                         }
                         ReportRow.Footer -> Text(
                             stringResource(R.string.report_footer, report.sourceLong.ifBlank { "the source" }),

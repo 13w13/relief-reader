@@ -755,4 +755,25 @@
     <string name="whats_new_081_text_2">Settings &gt; About Re.L copies version and phone model.</string>
     <string name="whats_new_081_lead_3">Clearer access errors.</string>
     <string name="whats_new_081_text_3">New appnames work right after a rate limit; clearer message for regional crises.</string>
+    <!-- UX polish: offline row state, Following subject filter & offline batch download, pile list -->
+    <string name="row_needs_connection">Needs a connection</string>
+    <string name="row_on_phone">On this phone</string>
+    <string name="following_filter_title">Filter Following</string>
+    <string name="following_filter_countries">Countries</string>
+    <string name="following_filter_none">No reports match these filters.</string>
+    <string name="following_keep_offline">Keep PDFs on this phone</string>
+    <plurals name="following_keep_dialog_title">
+        <item quantity="one">Keep %d PDF on this phone?</item>
+        <item quantity="other">Keep %d PDFs on this phone?</item>
+    </plurals>
+    <string name="following_keep_dialog_body">Downloads the latest PDFs in Following (%1$s) so you can read them offline.</string>
+    <string name="following_keep_dialog_body_unknown">Downloads the latest PDFs in Following so you can read them offline.</string>
+    <string name="following_keep_dialog_metered">You\'re on mobile data.</string>
+    <string name="following_keep_progress">Keeping PDFs on this phone (%1$d of %2$d)…</string>
+    <plurals name="following_keep_done">
+        <item quantity="one">Kept %d PDF on this phone.</item>
+        <item quantity="other">Kept %d PDFs on this phone.</item>
+    </plurals>
+    <string name="following_keep_none_saved">Couldn\'t download those PDFs right now.</string>
+    <string name="pile_show_list">List all %1$d headlines</string>
 </resources>

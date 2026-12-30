@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -318,7 +317,7 @@ fun TodayScreen(nav: Nav) {
     val pileReady = pileInPlace(state, pager)
 
     val snackbar = remember { SnackbarHostState() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val rowActions = rememberReportRowActions(snackbar)
     val pull = rememberPull(state.lastRefreshAt.takeIf { state.hasAccess }, snackbar) { vm.refresh(force = true) }
 
     ScreenScaffold(
@@ -363,22 +362,11 @@ fun TodayScreen(nav: Nav) {
             Refreshable(loading = state.loading, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize().testTag("today_list"), state = vm.listState) {
                     todayPage(
-                        state, vm, nav, pager, pileReady,
+                        state, vm, nav, pager, pileReady, rowActions,
                         prefetchNext = { !container.pdfs.isMetered() },
                         onSeeHistory = {
                             container.libraryRequest.value = LibraryView.HISTORY.ordinal
                             nav.tab(LibraryRoute)
-                        },
-                        onUnsave = { id ->
-                            // As in a report and the Library: said, with Undo, when it was in a folder.
-                            scope.launch {
-                                val removed = vm.unsave(id)
-                                val n = removed.folders.size
-                                if (n > 0) {
-                                    val msg = context.resources.getQuantityString(R.plurals.library_remove_saved_folders, n, n)
-                                    if (snackbar.showSnackbar(msg, context.getString(R.string.action_undo)) == SnackbarResult.ActionPerformed) vm.undoUnsave(removed)
-                                }
-                            }
                         },
                     )
                 }
@@ -461,9 +449,9 @@ private fun LazyListScope.todayPage(
     nav: Nav,
     pager: PagerState,
     pileReady: Boolean,
+    rowActions: ReportRowActions,
     prefetchNext: () -> Boolean,
     onSeeHistory: () -> Unit,
-    onUnsave: (Long) -> Unit,
 ) {
     item(key = "date") { TodayDateLine(state.lastRefreshAt) }
 
@@ -497,7 +485,7 @@ private fun LazyListScope.todayPage(
                 onOpen = { nav.headline(it.id) },
                 onOlder = onOlder,
                 prefetchNext = prefetchNext,
-                menu = { report, close -> HeadlineMenu(report, state, vm, close, onUnsave) },
+                menu = { report, close -> rowActions.Menu(report, close) },
             )
         }
     }
@@ -507,7 +495,15 @@ private fun LazyListScope.todayPage(
     if (state.followNew.isNotEmpty()) {
         item(key = "follow_new") { SectionHeader(stringResource(R.string.today_latest_follow)) }
         items(state.followNew.take(3), key = { "y" + it.id }) { report ->
-            DocumentRow(report, onClick = { nav.report(report.id) }, isNew = true, isRead = report.id in state.readIds)
+            DocumentRow(
+                report,
+                onClick = { nav.report(report.id) },
+                isNew = true,
+                isRead = report.id in state.readIds,
+                isSaved = rowActions.isSaved(report),
+                onToggleSave = { rowActions.toggleSave(report) },
+                menu = { close -> rowActions.Menu(report, close) },
+            )
         }
         val more = state.followNew.size - 3
         if (more > 0) {
@@ -553,7 +549,10 @@ private fun LazyListScope.todayPage(
                 onClick = { nav.report(report.id) },
                 isNew = true,
                 isRead = report.id in state.readIds,
+                isSaved = rowActions.isSaved(report),
+                onToggleSave = { rowActions.toggleSave(report) },
                 extra = if (group.others.isEmpty()) null else { { AlsoIn(group.others, onOpen = { nav.report(it) }) } },
+                menu = { close -> rowActions.Menu(report, close) },
             )
         }
     }
@@ -563,7 +562,14 @@ private fun LazyListScope.todayPage(
     if (state.mostRead.isNotEmpty()) {
         item(key = "most_read") { SectionHeader(stringResource(R.string.most_read_title), actionLabel = stringResource(R.string.today_see_all), onAction = nav::mostRead, actionTag = "most_read_all") }
         items(state.mostRead, key = { "m" + it.id }) { report ->
-            DocumentRow(report, onClick = { nav.report(report.id) }, isRead = report.id in state.readIds)
+            DocumentRow(
+                report,
+                onClick = { nav.report(report.id) },
+                isRead = report.id in state.readIds,
+                isSaved = rowActions.isSaved(report),
+                onToggleSave = { rowActions.toggleSave(report) },
+                menu = { close -> rowActions.Menu(report, close) },
+            )
         }
     }
     state.mostCovered?.let { covered -> item(key = "covered") { MostCoveredBlock(covered, nav) } }
@@ -641,23 +647,4 @@ private fun MostCoveredBlock(covered: MostCovered, nav: Nav) {
             )
         }
     }
-}
-
-@Composable
-private fun HeadlineMenu(report: ReportEntity, state: TodayState, vm: TodayViewModel, close: () -> Unit, onUnsave: (Long) -> Unit) {
-    val isRead = report.id in state.readIds
-    val isSaved = report.id in state.savedIds
-    if (!report.fromRss) {
-        DropdownMenuItem(
-            text = { Text(stringResource(if (isSaved) R.string.action_saved else R.string.action_save)) },
-            onClick = {
-                if (isSaved) onUnsave(report.id) else vm.setSaved(report.id, true)
-                close()
-            },
-        )
-    }
-    DropdownMenuItem(
-        text = { Text(stringResource(if (isRead) R.string.action_mark_unread else R.string.action_mark_read)) },
-        onClick = { vm.setRead(report.id, !isRead); close() },
-    )
 }

@@ -6,11 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
@@ -457,7 +460,7 @@ fun Kicker(report: ReportEntity, isNew: Boolean, onSourcePage: Long? = null, mut
     val newLabel = stringResource(R.string.label_new)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (isNew) {
-            Box(Modifier.size(7.dp).background(cs.primary, CircleShape).semantics { contentDescription = newLabel })
+            Box(Modifier.size(7.dp).background(if (muted) cs.outline else cs.primary, CircleShape).semantics { contentDescription = newLabel })
         }
         val format = Display.shortFormat(report.formatId, report.formatName)
         if (format.isNotBlank()) {
@@ -507,6 +510,8 @@ fun DocumentRow(
     onClick: () -> Unit,
     isNew: Boolean = false,
     isRead: Boolean = false,
+    isSaved: Boolean = false,
+    onToggleSave: (() -> Unit)? = null,
     status: String? = null,
     title: String = report.title,
     inCountry: Boolean = false,
@@ -522,8 +527,9 @@ fun DocumentRow(
     val cs = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
     val moreLabel = stringResource(R.string.action_more)
-    // Offline, a report with neither its text nor a PDF on the phone: the secondary colour, no
-    // label; a tap still opens its notice (lot 3, C).
+    val saveLabel = stringResource(if (isSaved) R.string.action_saved else R.string.action_save)
+    // Offline, a report with neither its text nor a PDF on the phone: distinct from read
+    // (regular weight, softer tint and "Needs a connection"); a tap still opens its notice.
     val dimmed = io.relais.app.data.unreadableOffline(report, LocalOffline.current, LocalPdfsOnPhone.current)
     Column {
         Box {
@@ -531,29 +537,78 @@ fun DocumentRow(
                 Modifier.fillMaxWidth().testTag(tag)
                     .combinedClickable(onClick = onClick, onLongClick = if (menu != null) ({ menuOpen = true }) else null)
                     .semantics {
-                        if (menu != null) customActions = listOf(CustomAccessibilityAction(moreLabel) { menuOpen = true; true })
+                        val actions = buildList {
+                            if (onToggleSave != null && !report.fromRss) {
+                                add(CustomAccessibilityAction(saveLabel) { onToggleSave(); true })
+                            }
+                            if (menu != null) {
+                                add(CustomAccessibilityAction(moreLabel) { menuOpen = true; true })
+                            }
+                        }
+                        if (actions.isNotEmpty()) customActions = actions
                     }
                     .padding(horizontal = Space.screen, vertical = Space.rowVertical),
                 verticalArrangement = Arrangement.spacedBy(Space.kickerGap),
             ) {
-                Kicker(report, isNew && !isRead, onSourcePage, muted = dimmed)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Kicker(report, isNew && !isRead, onSourcePage, muted = dimmed)
+                    }
+                    if (onToggleSave != null && !report.fromRss) {
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClickLabel = saveLabel, onClick = onToggleSave)
+                                .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                                .testTag("save_row_${report.id}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = saveLabel,
+                                tint = if (isSaved) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (isRead || dimmed) FontWeight.SemiBold else FontWeight.Bold),
-                    color = if (isRead || dimmed) cs.onSurfaceVariant else cs.onSurface,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = when {
+                            dimmed -> FontWeight.Normal
+                            isRead -> FontWeight.SemiBold
+                            else -> FontWeight.Bold
+                        },
+                    ),
+                    color = when {
+                        dimmed -> cs.onSurfaceVariant.copy(alpha = 0.72f)
+                        isRead -> cs.onSurfaceVariant
+                        else -> cs.onSurface
+                    },
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 // An old period, the only date besides the kicker's (revue-lecteur-v0.2.md, defect 1).
                 Display.oldCoverage(report.title, report.formatId, report.formatName)?.let { old ->
-                    Text(old, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface)
+                    Text(old, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = if (dimmed) cs.onSurfaceVariant else cs.onSurface)
                 }
                 // "Please refer to the attached file": the first lines of the PDF read on the phone (10.9).
                 if (pdfPreview) io.relais.app.pdf.pdfPreview(report)?.let { io.relais.app.pdf.PdfPreviewLine(it) }
                 val meta = metaLine(report, inCountry)
                 if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                // "PDF · 12 pages · 2.3 MB": what the API or the file on the phone says, nothing when unknown.
-                io.relais.app.pdf.PdfFactsLine(report)
+                // "PDF · 12 pages · 2.3 MB · On this phone": what the API or the file on the phone says.
+                io.relais.app.pdf.PdfFactsLine(report, showOnPhone = status == null && !dimmed)
+                if (dimmed) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.testTag("offline_unavailable_${report.id}"),
+                    ) {
+                        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                        Text(stringResource(R.string.row_needs_connection), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
                 // Ink 2, in Saved and History alike (theme-compose.md 5.2): blue is for actions,
                 // unread marks and the active filter.
                 if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

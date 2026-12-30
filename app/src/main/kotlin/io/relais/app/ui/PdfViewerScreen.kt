@@ -38,6 +38,9 @@ import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -82,7 +85,9 @@ import io.relais.app.AppContainer
 import io.relais.app.R
 import io.relais.app.container
 import io.relais.app.pdf.BlockMarks
+import io.relais.app.pdf.PdfContentsSheetContent
 import io.relais.app.pdf.PdfDocEntity
+import io.relais.app.pdf.PdfHighlightsSheetContent
 import io.relais.app.pdf.PdfMode
 import io.relais.app.pdf.PdfSearch
 import io.relais.app.pdf.PdfSearchField
@@ -95,10 +100,16 @@ import io.relais.app.pdf.PdfTopBar
 import io.relais.app.pdf.TextMatch
 import io.relais.app.pdf.TextRow
 import io.relais.app.pdf.locate
+import io.relais.app.pdf.pdfHeadings
+import io.relais.app.pdf.remainingReadingMinutes
 import io.relais.app.pdf.textRows
+import io.relais.app.data.Citation
+import io.relais.app.data.Folders
 import io.relais.app.data.HighlightEntity
 import io.relais.app.data.ReportEntity
+import io.relais.app.data.TrustedUrls
 import io.relais.app.data.citationSource
+import io.relais.app.data.reliefWebPage
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -231,6 +242,10 @@ class PdfViewerViewModel(
     val report: StateFlow<ReportEntity?> = c.dao.observeReport(reportId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Whether the PDF's report is saved in Library. */
+    val saved: StateFlow<Boolean> = c.dao.observeReading(reportId).map { it?.savedAt != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /**
      * Highlights made in this PDF's Text view. A report can have several PDFs: a highlight
      * belongs to this one when its page holds the passage. After a newer extractor read the
@@ -301,6 +316,24 @@ class PdfViewerViewModel(
     /** "Add a note", from the snackbar after a highlight. */
     fun setHighlightNote(id: Long, note: String) = viewModelScope.launch { c.repository.setHighlightNote(id, note) }
 
+    fun deleteHighlight(id: Long) = viewModelScope.launch { c.repository.deleteHighlight(id) }
+
+    fun setSaved(save: Boolean) = viewModelScope.launch {
+        c.repository.setSaved(reportId, save)
+        c.pdfs.relocate(reportId, keep = save)
+    }
+
+    suspend fun unsave(): Folders.Unsaved {
+        val removed = c.folders.unsave(reportId)
+        c.pdfs.relocate(reportId, keep = false)
+        return removed
+    }
+
+    fun undoUnsave(removed: Folders.Unsaved) = viewModelScope.launch {
+        c.folders.undo(removed)
+        c.pdfs.relocate(reportId, keep = true)
+    }
+
     fun setMode(m: PdfMode) {
         if (m == PdfMode.TEXT && _state.value.text is PdfTextState.None) return
         if (m == PdfMode.PDF && _state.value.document == null) return
@@ -360,9 +393,14 @@ class PdfViewerViewModel(
         val s = search.value
         val match = s.matches.getOrNull(index) ?: return
         search.value = s.copy(index = index)
+        flashBlock(match.page, match.block)
+    }
+
+    /** Outlines block ([p], [b]) for 1.5 s after jumping from Contents, Highlights or Search. */
+    fun flashBlock(p: Int, b: Int) {
         flashJob?.cancel()
         flashJob = viewModelScope.launch {
-            flash.value = match.page to match.block
+            flash.value = p to b
             delay(1_500)
             flash.value = null
         }
@@ -391,6 +429,7 @@ internal fun rowAt(rows: List<TextRow>, index: Int, lead: Int): TextRow? = rows.
  * Relais's typography, and the pages as drawn. [page], [block] and [query] open the reader on a
  * highlight or a search result.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfViewerScreen(
     url: String,
@@ -402,7 +441,9 @@ fun PdfViewerScreen(
     block: Int = -1,
     query: String? = null,
 ) {
-    val container = LocalContext.current.container
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val container = context.container
     val vm = viewModel(key = "pdf-$url-$page-$block-$query") { PdfViewerViewModel(container, url, reportId, page, block, query) }
     val state by vm.state.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
@@ -411,13 +452,21 @@ fun PdfViewerScreen(
     val progress by vm.progress.collectAsStateWithLifecycle()
     val currentPage by vm.page.collectAsStateWithLifecycle()
     val report by vm.report.collectAsStateWithLifecycle()
+    val isSaved by vm.saved.collectAsStateWithLifecycle()
     val highlights by vm.highlights.collectAsStateWithLifecycle()
     val flash by vm.flash.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val highlightedMsg = stringResource(R.string.selection_highlighted)
     val addNoteLabel = stringResource(R.string.selection_add_note)
+    val savedMsg = stringResource(R.string.report_saved_snackbar)
+    val removedSavedMsg = stringResource(R.string.library_remove_saved)
+    val undoLabel = stringResource(R.string.action_undo)
+    val clipLabel = stringResource(R.string.selection_clip_label)
     var noteFor by remember { mutableStateOf<Long?>(null) }
+    var showContents by remember { mutableStateOf(false) }
+    var showHighlights by remember { mutableStateOf(false) }
+    var showFolderSheet by rememberSaveable { mutableStateOf(false) }
     val copiedMsg = stringResource(R.string.selection_copied)
     // A passage selected in the Text view (long press): the shared selection bar (Selection.kt).
     var passage by remember { mutableStateOf<Passage?>(null) }
@@ -522,6 +571,26 @@ fun PdfViewerScreen(
     LightSystemBarIcons(onDark = dark)
     val barBackground = if (dark) extra.pdfBar else cs.surface
     val barContent = if (dark) barText else cs.onSurface
+    val canSave = report != null && report?.fromRss != true
+    val shareUrl = report?.reliefWebPage ?: TrustedUrls.reliefWebPage(sourceUrl)
+    val headings = remember(ready?.pages) { ready?.pages?.let(::pdfHeadings).orEmpty() }
+    val minutesLeft = remember(ready?.pages, currentPage) { ready?.pages?.let { remainingReadingMinutes(it, currentPage) } }
+
+    fun toggleSave() {
+        if (!canSave) return
+        scope.launch {
+            if (isSaved) {
+                val removed = vm.unsave()
+                val n = removed.folders.size
+                val msg = if (n == 0) removedSavedMsg else context.resources.getQuantityString(R.plurals.library_remove_saved_folders, n, n)
+                if (snackbar.showSnackbar(msg, undoLabel) == SnackbarResult.ActionPerformed) vm.undoUnsave(removed)
+            } else {
+                vm.setSaved(true)
+                if (snackbar.showSnackbar(savedMsg, undoLabel) == SnackbarResult.ActionPerformed) vm.setSaved(false)
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(if (dark) extra.pdfBackground else cs.surface)) {
         PdfTopBar(
             title = title,
@@ -532,6 +601,36 @@ fun PdfViewerScreen(
             onSearch = if (ready != null) vm::openSearch else null,
             background = barBackground,
             content = barContent,
+            moreMenu = if (canSave || shareUrl != null) {
+                { close ->
+                    if (canSave) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (isSaved) R.string.library_remove_saved else R.string.action_save)) },
+                            onClick = { close(); toggleSave() },
+                            modifier = Modifier.testTag("pdf_menu_save"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.folder_add)) },
+                            onClick = { close(); showFolderSheet = true },
+                            modifier = Modifier.testTag("pdf_menu_folder"),
+                        )
+                    }
+                    if (shareUrl != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.report_share)) },
+                            onClick = { close(); shareReport(context, report?.displayTitle ?: title, shareUrl) },
+                            modifier = Modifier.testTag("pdf_menu_share"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.report_open_reliefweb)) },
+                            onClick = { close(); safeOpen(uriHandler, shareUrl) },
+                            modifier = Modifier.testTag("pdf_menu_open_rw"),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
         )
         // Search, under the bar (theme-compose.md 10.10): the field, then the results.
         if (search.open && ready != null && mode == PdfMode.TEXT) {
@@ -645,10 +744,67 @@ fun PdfViewerScreen(
         }
 
         if (mode == PdfMode.TEXT && ready != null) {
-            PdfTextBottomBar(currentPage, ready.pages.size, onTextSize = { showTextSize = true })
+            PdfTextBottomBar(
+                page = currentPage,
+                pageCount = ready.pages.size,
+                onTextSize = { showTextSize = true },
+                minutesLeft = minutesLeft,
+                hasContents = headings.isNotEmpty(),
+                onContents = { showContents = true },
+                highlightCount = highlights.size,
+                onHighlights = { showHighlights = true },
+                saved = if (canSave) isSaved else null,
+                onToggleSave = if (canSave) ::toggleSave else null,
+            )
         } else if (mode == PdfMode.PDF) {
             PdfBottomBar(document, pdfList, scale, state.fileSize, onScale = { scale = it }, barColor = extra.pdfBar, barText = barText)
         }
+    }
+
+    if (showContents && ready != null) {
+        ModalBottomSheet(onDismissRequest = { showContents = false }) {
+            PdfContentsSheetContent(headings, currentPage) { heading ->
+                showContents = false
+                scope.launch {
+                    textList.animateScrollToItem(rowIndex(ready.rows, heading.page, heading.block, lead()))
+                    vm.flashBlock(heading.page, heading.block)
+                }
+            }
+        }
+    }
+
+    if (showHighlights && ready != null) {
+        ModalBottomSheet(onDismissRequest = { showHighlights = false }) {
+            PdfHighlightsSheetContent(
+                highlights = highlights,
+                onJump = { h ->
+                    val targetPage = (h.pdfPage ?: 1) - 1
+                    showHighlights = false
+                    scope.launch {
+                        textList.animateScrollToItem(rowIndex(ready.rows, targetPage, h.blockIndex, lead()))
+                        vm.flashBlock(targetPage, h.blockIndex)
+                    }
+                },
+                onCopy = { h ->
+                    val r = report ?: return@PdfHighlightsSheetContent
+                    copyText(context, clipLabel, Citation.format(h.text, r.citationSource(), h.pdfPage))
+                    showHighlights = false
+                    scope.launch { snackbar.showSnackbar(copiedMsg) }
+                },
+                onDelete = { h ->
+                    vm.deleteHighlight(h.id)
+                    if (highlights.size <= 1) showHighlights = false
+                },
+            )
+        }
+    }
+
+    if (showFolderSheet && canSave) {
+        AddToFolderSheet(
+            reportId,
+            onDismiss = { showFolderSheet = false },
+            onMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+        )
     }
 
     noteFor?.let { id ->

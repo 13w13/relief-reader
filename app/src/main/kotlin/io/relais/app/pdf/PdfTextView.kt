@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,15 +38,22 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,6 +86,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,9 +94,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.relais.api.Display
 import io.relais.app.R
+import io.relais.app.data.HighlightEntity
 import io.relais.app.ui.Banner
+import io.relais.app.ui.Hairline
 import io.relais.app.ui.LocalRelaisColors
 import io.relais.app.ui.LocalTextStep
+import io.relais.app.ui.OverflowMenu
 import io.relais.app.ui.PlexCondensed
 import io.relais.app.ui.SelectableText
 import io.relais.app.ui.Space
@@ -142,7 +154,41 @@ internal fun TextRow.key(): String = when (this) {
     is TextRow.End -> "e$page"
 }
 
-/** Top bar of both views: close, file name, the Text / PDF switch, search. Dark in the PDF view. */
+/** A heading extracted from the PDF, for the reader's table of contents. */
+data class PdfHeading(val page: Int, val block: Int, val text: String)
+
+/** Headings of [pages] in reading order; blank or paragraph-length lines are omitted. */
+fun pdfHeadings(pages: List<PdfTextPage>): List<PdfHeading> = buildList {
+    for (page in pages) {
+        page.blocks.forEachIndexed { index, block ->
+            if (block.kind == BlockKind.HEADING) {
+                val text = block.text.trim()
+                if (text.length in 2..160) add(PdfHeading(page.index, index, text))
+            }
+        }
+    }
+}
+
+/** Estimated reading minutes left from [currentPage] to the end of [pages], at ~220 wpm; null when empty. */
+fun remainingReadingMinutes(pages: List<PdfTextPage>, currentPage: Int): Int? {
+    if (pages.isEmpty()) return null
+    val from = currentPage.coerceIn(0, pages.lastIndex)
+    var words = 0
+    for (i in from until pages.size) {
+        for (block in pages[i].blocks) {
+            if (block.kind != BlockKind.TABLE) {
+                words += block.text.split(WHITESPACE).count { it.isNotEmpty() }
+            }
+        }
+    }
+    if (words == 0) return null
+    return ((words + WORDS_PER_MINUTE - 1) / WORDS_PER_MINUTE).coerceAtLeast(1)
+}
+
+private val WHITESPACE = Regex("\\s+")
+private const val WORDS_PER_MINUTE = 220
+
+/** Top bar of both views: close, file name, the Text / PDF switch, search and optional overflow menu. Dark in the PDF view. */
 @Composable
 fun PdfTopBar(
     title: String,
@@ -153,6 +199,7 @@ fun PdfTopBar(
     onSearch: (() -> Unit)?,
     background: Color,
     content: Color,
+    moreMenu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().background(background).statusBarsPadding().padding(end = Space.xs).heightIn(min = 56.dp),
@@ -173,6 +220,17 @@ fun PdfTopBar(
         if (onSearch != null) {
             IconButton(onClick = onSearch, modifier = Modifier.testTag("pdf_search")) {
                 Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.pdf_search), tint = content)
+            }
+        }
+        if (moreMenu != null) {
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { expanded = true }, modifier = Modifier.testTag("pdf_more")) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more), tint = content)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    moreMenu { expanded = false }
+                }
             }
         }
     }
@@ -519,25 +577,213 @@ private fun marked(text: String, marks: BlockMarks): AnnotatedString {
 }
 
 /**
- * Bottom bar of the text view: "Aa" and the page being read. The file's size left it in v0.4: it
- * is of no use while reading (revue-densite-v0.3.md, change 8).
+ * Bottom bar of the text view: "Aa", the page being read (plus optional remaining reading time),
+ * and quick access to Contents, highlights in this PDF and Save.
  */
 @Composable
-fun PdfTextBottomBar(page: Int, pageCount: Int, onTextSize: () -> Unit) {
+fun PdfTextBottomBar(
+    page: Int,
+    pageCount: Int,
+    onTextSize: () -> Unit,
+    minutesLeft: Int? = null,
+    hasContents: Boolean = false,
+    onContents: (() -> Unit)? = null,
+    highlightCount: Int = 0,
+    onHighlights: (() -> Unit)? = null,
+    saved: Boolean? = null,
+    onToggleSave: (() -> Unit)? = null,
+) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(cs.surface).navigationBarsPadding()) {
         HorizontalDivider(color = cs.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.xs).heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             val description = stringResource(R.string.text_size)
             TextButton(onClick = onTextSize, modifier = Modifier.semantics { contentDescription = description }.testTag("pdf_text_size")) {
                 Text(stringResource(R.string.pdf_text_size_short), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
             }
+            Column(Modifier.weight(1f).padding(start = Space.xs)) {
+                if (pageCount > 0) {
+                    Text(
+                        stringResource(R.string.pdf_page, page + 1, pageCount),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (minutesLeft != null && minutesLeft > 0) {
+                    Text(
+                        stringResource(R.string.pdf_min_left, minutesLeft),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("pdf_min_left"),
+                    )
+                }
+            }
+            if (hasContents && onContents != null) {
+                IconButton(onClick = onContents, modifier = Modifier.testTag("pdf_contents")) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        contentDescription = stringResource(R.string.pdf_contents),
+                        tint = cs.onSurface,
+                    )
+                }
+            }
+            if (highlightCount > 0 && onHighlights != null) {
+                val hlDesc = pluralStringResource(R.plurals.pdf_highlights_count, highlightCount, highlightCount)
+                TextButton(
+                    onClick = onHighlights,
+                    contentPadding = PaddingValues(horizontal = Space.s),
+                    modifier = Modifier.semantics { contentDescription = hlDesc }.testTag("pdf_highlights"),
+                ) {
+                    Icon(Icons.Rounded.BorderColor, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(highlightCount.toString(), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                }
+            }
+            if (saved != null && onToggleSave != null) {
+                val saveDesc = stringResource(if (saved) R.string.action_saved else R.string.action_save)
+                IconButton(onClick = onToggleSave, modifier = Modifier.testTag("pdf_save")) {
+                    Icon(
+                        if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = saveDesc,
+                        tint = if (saved) cs.primary else cs.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Table of contents extracted from the PDF's headings; tapping a heading jumps to it. */
+@Composable
+fun PdfContentsSheetContent(
+    headings: List<PdfHeading>,
+    currentPage: Int,
+    onSelect: (PdfHeading) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeIdx = headings.indexOfLast { it.page <= currentPage }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Space.l).testTag("pdf_contents_sheet")) {
+        Text(
+            stringResource(R.string.pdf_contents),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.s),
+        )
+        HorizontalDivider(color = cs.outlineVariant)
+        if (headings.isEmpty()) {
             Text(
-                if (pageCount > 0) stringResource(R.string.pdf_page, page + 1, pageCount) else "",
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f).padding(start = Space.s),
+                stringResource(R.string.pdf_contents_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(Space.screen),
             )
+            return
+        }
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            headings.forEachIndexed { idx, h ->
+                val current = idx == activeIdx
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable { onSelect(h) }
+                        .padding(horizontal = Space.screen, vertical = Space.s)
+                        .testTag("pdf_heading_${h.page}_${h.block}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.m),
+                ) {
+                    Text(
+                        h.text,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (current) FontWeight.Bold else FontWeight.Normal),
+                        color = if (current) cs.primary else cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        stringResource(R.string.pdf_page_short, h.page + 1),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                HorizontalDivider(Modifier.padding(horizontal = Space.screen), thickness = Hairline, color = cs.outlineVariant)
+            }
+        }
+    }
+}
+
+/** Highlights saved in this PDF: tap to jump to the passage, or copy with citation / remove. */
+@Composable
+fun PdfHighlightsSheetContent(
+    highlights: List<HighlightEntity>,
+    onJump: (HighlightEntity) -> Unit,
+    onCopy: (HighlightEntity) -> Unit,
+    onDelete: (HighlightEntity) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalRelaisColors.current
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Space.l).testTag("pdf_highlights_sheet")) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.pdf_highlights_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                pluralStringResource(R.plurals.pdf_highlights_count, highlights.size, highlights.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider(color = cs.outlineVariant)
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            highlights.forEach { h ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onJump(h) }
+                        .padding(start = Space.screen, top = Space.s, bottom = Space.s)
+                        .testTag("pdf_hl_${h.id}"),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        h.pdfPage?.let { p ->
+                            Text(
+                                stringResource(R.string.pdf_page_marker, p).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            h.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.background(extra.highlight).padding(horizontal = 2.dp),
+                        )
+                        h.note?.takeIf { it.isNotBlank() }?.let { note ->
+                            Text(
+                                stringResource(R.string.highlight_note_line, note),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    OverflowMenu { close ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.selection_copy_citation)) },
+                            onClick = { close(); onCopy(h) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.highlight_remove)) },
+                            onClick = { close(); onDelete(h) },
+                        )
+                    }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = Space.screen), thickness = Hairline, color = cs.outlineVariant)
+            }
         }
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -325,6 +326,8 @@ fun ResultsScreen(query: String, headlinesOnly: Boolean, nav: Nav, reportsOnly: 
     val container = LocalContext.current.container
     val vm = viewModel(key = "results-$query-$headlinesOnly-$reportsOnly") { ResultsViewModel(container, query, headlinesOnly, reportsOnly) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
     var showFilters by remember { mutableStateOf(false) }
     val params = state.params
     val activeFilters = params.countryIds.size + FORMAT_GROUPS.count { (_, ids) -> params.formatIds.containsAll(ids) } +
@@ -335,7 +338,7 @@ fun ResultsScreen(query: String, headlinesOnly: Boolean, nav: Nav, reportsOnly: 
         else -> query
     }
 
-    ScreenScaffold(title = title, onBack = { nav.back() }) { padding ->
+    ScreenScaffold(title = title, onBack = { nav.back() }, snackbarHostState = snackbar) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("page_results"), state = vm.listState) {
             item {
                 if (state.loading && state.reports.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -409,7 +412,15 @@ fun ResultsScreen(query: String, headlinesOnly: Boolean, nav: Nav, reportsOnly: 
                 }
             }
             items(state.reports, key = { it.id }) { report ->
-                DocumentRow(report, onClick = { nav.report(report.id) }, pdfPreview = true)
+                DocumentRow(
+                    report,
+                    onClick = { nav.report(report.id) },
+                    isRead = rowActions.isRead(report),
+                    isSaved = rowActions.isSaved(report),
+                    onToggleSave = { rowActions.toggleSave(report) },
+                    pdfPreview = true,
+                    menu = { close -> rowActions.Menu(report, close) },
+                )
             }
             if (state.reports.isNotEmpty() && state.reports.size < state.totalCount) {
                 item {

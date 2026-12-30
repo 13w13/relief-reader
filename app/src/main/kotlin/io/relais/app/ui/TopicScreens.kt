@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -125,12 +126,15 @@ fun TopicScreen(id: Long, title: String, nav: Nav) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val followed by vm.followed.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
     val uriHandler = LocalUriHandler.current
 
     ScreenScaffold(
         title = info?.title ?: title,
         onBack = { nav.back() },
         actions = { FollowChip(followed, onClick = { vm.toggleFollow() }) },
+        snackbarHostState = snackbar,
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("page_topic")) {
             item(key = "status") {
@@ -177,7 +181,16 @@ fun TopicScreen(id: Long, title: String, nav: Nav) {
                 if (readable.isNotEmpty() && error == null) item(key = "loading_list") { LinearProgressIndicator(Modifier.fillMaxWidth().padding(Space.screen)) }
             } else {
                 if (list.isEmpty() && readable.isNotEmpty()) item(key = "empty") { EmptyState(stringResource(R.string.topic_list_empty)) }
-                items(list, key = { it.id }) { report -> DocumentRow(report, onClick = { nav.report(report.id) }) }
+                items(list, key = { it.id }) { report ->
+                    DocumentRow(
+                        report,
+                        onClick = { nav.report(report.id) },
+                        isRead = rowActions.isRead(report),
+                        isSaved = rowActions.isSaved(report),
+                        onToggleSave = { rowActions.toggleSave(report) },
+                        menu = { close -> rowActions.Menu(report, close) },
+                    )
+                }
             }
             item(key = "open") {
                 TextButton(onClick = { safeOpen(uriHandler, io.relais.app.data.TrustedUrls.reliefWebPage(topic.urlAlias)) }, modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m).testTag("topic_open")) {

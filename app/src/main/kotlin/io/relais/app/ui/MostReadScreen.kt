@@ -19,11 +19,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -192,6 +194,8 @@ fun MostReadScreen(nav: Nav) {
     val container = LocalContext.current.container
     val vm = viewModel { MostReadViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val front = stringResource(R.string.most_read_front)
@@ -200,6 +204,7 @@ fun MostReadScreen(nav: Nav) {
     ScreenScaffold(
         title = stringResource(R.string.most_read_title),
         onBack = { nav.back() },
+        snackbarHostState = snackbar,
         actions = {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                 Icon(
@@ -270,7 +275,15 @@ fun MostReadScreen(nav: Nav) {
                         )
                     }
                     items(group.reports, key = { "m${group.key}-${it.id}" }) { report ->
-                        DocumentRow(report, onClick = { nav.report(report.id) }, inCountry = group.countryId != null)
+                        DocumentRow(
+                            report,
+                            onClick = { nav.report(report.id) },
+                            isRead = rowActions.isRead(report),
+                            isSaved = rowActions.isSaved(report),
+                            onToggleSave = { rowActions.toggleSave(report) },
+                            inCountry = group.countryId != null,
+                            menu = { close -> rowActions.Menu(report, close) },
+                        )
                     }
                 }
                 if (state.more > 0 && query.isBlank()) {

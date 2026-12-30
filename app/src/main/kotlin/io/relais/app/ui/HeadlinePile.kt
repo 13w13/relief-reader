@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
@@ -180,7 +181,14 @@ fun HeadlinePile(
                 )
             }
         }
-        PileBar(pager.currentPage, headlines, readIds, onPrevious = { go(pager.currentPage - 1) }, onNext = { go(pager.currentPage + 1) })
+        PileBar(
+            pager.currentPage,
+            headlines,
+            readIds,
+            onPrevious = { go(pager.currentPage - 1) },
+            onNext = { go(pager.currentPage + 1) },
+            onToggleList = { go(if (pager.currentPage < total) total else pileOpening(headlines, readIds)) },
+        )
     }
 }
 
@@ -379,7 +387,14 @@ private fun NewDot() {
  * grey a read one; the text and TalkBack say the same.
  */
 @Composable
-private fun PileBar(current: Int, headlines: List<ReportEntity>, readIds: Set<Long>, onPrevious: () -> Unit, onNext: () -> Unit) {
+private fun PileBar(
+    current: Int,
+    headlines: List<ReportEntity>,
+    readIds: Set<Long>,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToggleList: () -> Unit = {},
+) {
     val cs = MaterialTheme.colorScheme
     val total = headlines.size
     Column {
@@ -415,8 +430,16 @@ private fun PileBar(current: Int, headlines: List<ReportEntity>, readIds: Set<Lo
                 color = cs.onSurfaceVariant,
                 textAlign = TextAlign.End,
                 maxLines = 1,
-                modifier = Modifier.widthIn(min = 56.dp).padding(end = Space.xs).semantics { liveRegion = LiveRegionMode.Polite }.testTag("pile_position"),
+                modifier = Modifier.widthIn(min = 48.dp).padding(end = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("pile_position"),
             )
+            IconButton(onClick = onToggleList, modifier = Modifier.testTag("pile_list")) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.FormatListBulleted,
+                    contentDescription = stringResource(R.string.pile_show_list, total),
+                    tint = if (current >= total) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             IconButton(onClick = onNext, enabled = current < total, modifier = Modifier.testTag("pile_next")) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.pile_next))
             }
