@@ -1,0 +1,16 @@
+name: Idea or suggestion
+description: Suggest an improvement for reading humanitarian news on Re.L.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What problem or reading need does this solve?
+      description: Describe the real reading situation (morning briefing, offline mission, searching reports, etc.).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like Re.L to do?
+      description: Optional — keep it simple.

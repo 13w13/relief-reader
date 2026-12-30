@@ -28,11 +28,16 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -53,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +94,7 @@ private fun accessMessage(result: AccessCheck?): String? = when (result) {
     null -> null
     AccessCheck.OK -> stringResource(R.string.access_success)
     AccessCheck.REFUSED -> stringResource(R.string.access_refused)
+    AccessCheck.RATE_LIMITED -> stringResource(R.string.state_rate_limited)
     AccessCheck.NO_NETWORK, AccessCheck.OTHER -> stringResource(R.string.access_no_network)
 }
 
@@ -138,6 +145,7 @@ fun AppnameForm(
     val uriHandler = LocalUriHandler.current
     // Kept across a rotation while the form stays open (review of PR 13).
     var value by rememberSaveable { mutableStateOf("") }
+    var showAppname by rememberSaveable { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<AccessCheck?>(null) }
 
@@ -154,6 +162,7 @@ fun AppnameForm(
                 c.settings.setUserAppname(value)
                 c.repository.userAppname = value.trim()
                 value = ""
+                showAppname = false
                 onSaved()
             }
         }
@@ -166,9 +175,17 @@ fun AppnameForm(
                 onValueChange = { value = it; result = null },
                 label = { Text(stringResource(R.string.access_field)) },
                 supportingText = { Text(accessMessage(result) ?: stringResource(R.string.access_field_help)) },
-                isError = result == AccessCheck.REFUSED,
+                isError = result == AccessCheck.REFUSED || result == AccessCheck.RATE_LIMITED,
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (showAppname) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showAppname = !showAppname }, modifier = Modifier.testTag("appname_visibility")) {
+                        Icon(
+                            if (showAppname) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(if (showAppname) R.string.access_hide_appname else R.string.access_show_appname),
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.weight(1f).testTag("appname_field"),
@@ -281,6 +298,8 @@ fun SettingsScreen(nav: Nav) {
     var editingAppname by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val appnameSaved = stringResource(R.string.settings_appname_saved)
+    val infoCopied = stringResource(R.string.about_info_copied)
+    val infoClipLabel = stringResource(R.string.about_copy_info)
     // A backup file picked for a restore, waiting for its confirmation.
     var pendingRestore by remember { mutableStateOf<io.relais.app.data.LibraryBackup?>(null) }
     val notBackup = stringResource(R.string.restore_not_backup)
@@ -506,6 +525,10 @@ fun SettingsScreen(nav: Nav) {
                 onCheckNow = vm::checkNow,
                 onTour = nav::tour,
                 pleaseUpdate = vm.pleaseUpdate(s),
+                onCopyInfo = { info ->
+                    copyText(context, infoClipLabel, info)
+                    scope.launch { snackbar.showSnackbar(infoCopied) }
+                },
             )
         }
     }
@@ -573,6 +596,33 @@ fun SettingsScreen(nav: Nav) {
 }
 
 /**
+ * One line for bug reports (Settings > About > Copy app info): app version, Android release and
+ * phone model. Never includes the appname, followed items or any personal data.
+ */
+internal fun appInfoLine(
+    versionName: String = BuildConfig.VERSION_NAME,
+    versionCode: Int = BuildConfig.VERSION_CODE,
+    androidRelease: String = Build.VERSION.RELEASE.orEmpty(),
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    manufacturer: String = Build.MANUFACTURER.orEmpty(),
+    model: String = Build.MODEL.orEmpty(),
+): String {
+    val brand = manufacturer.trim()
+    val dev = model.trim()
+    val device = when {
+        brand.isEmpty() -> dev
+        dev.isEmpty() -> brand
+        dev.startsWith(brand, ignoreCase = true) -> dev
+        else -> "$brand $dev"
+    }
+    return listOfNotNull(
+        "Re.L $versionName ($versionCode)",
+        "Android ${androidRelease.ifBlank { "?" }} (API $sdkInt)",
+        device.takeIf { it.isNotEmpty() },
+    ).joinToString(" · ")
+}
+
+/**
  * Settings > About Re.L: what's new, what the app is, its licences and links, its version,
  * "Check now" ([checkNow], its state; null when the build has no check) and "Check for new
  * versions" ([updateCheck], null when the build has no check), then how to say thanks or report
@@ -589,6 +639,7 @@ fun AboutSection(
     onOpen: (String) -> Unit = rememberReleaseOpener(),
     onTour: (() -> Unit)? = null,
     pleaseUpdate: io.relais.app.data.LatestRelease? = null,
+    onCopyInfo: ((String) -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     SectionHeader(stringResource(R.string.settings_about))
@@ -627,6 +678,12 @@ fun AboutSection(
         Text(stringResource(R.string.settings_terms))
     }
     SettingText(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), secondary = true)
+    if (onCopyInfo != null) {
+        TextButton(
+            onClick = { onCopyInfo(appInfoLine()) },
+            modifier = Modifier.padding(horizontal = 8.dp).testTag("about_copy_info"),
+        ) { Text(stringResource(R.string.about_copy_info)) }
+    }
     // A tap is an explicit request: it works with the switch off too (founder, 16/11).
     if (checkNow != null) {
         CheckNow(checkNow, onCheckNow, onOpen, standing = pleaseUpdate)

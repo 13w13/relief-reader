@@ -119,12 +119,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.regionalCrises(
     topics: List<io.relais.api.TopicInfo>,
     loaded: Boolean,
     failed: Boolean,
+    needsAccess: Boolean,
     followed: Set<Long>,
     onToggle: (io.relais.api.TopicInfo, Boolean) -> Unit,
     onRetry: () -> Unit,
 ) {
-    if (!failed && loaded && topics.isEmpty()) return
-    item(key = "regional") { SectionHeader(stringResource(R.string.topics_section), if (loaded && !failed) topics.size.toString() else null) }
+    if (!failed && !needsAccess && loaded && topics.isEmpty()) return
+    item(key = "regional") { SectionHeader(stringResource(R.string.topics_section), if (loaded && !failed && !needsAccess) topics.size.toString() else null) }
     item(key = "regional_note") {
         Text(
             stringResource(R.string.topic_note),
@@ -132,6 +133,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.regionalCrises(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+    }
+    if (needsAccess) {
+        item(key = "regional_no_access") {
+            Text(
+                stringResource(R.string.topics_needs_access),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("topics_needs_access"),
+            )
+        }
+        return
     }
     if (failed) {
         item(key = "regional_failed") {
@@ -347,6 +359,7 @@ class PickCrisesViewModel(private val c: AppContainer) : ViewModel() {
     // Main.immediate, so loadTopics() starts in the constructor (review of PR 19).
     val topics = MutableStateFlow<List<io.relais.api.TopicInfo>?>(null)
     val topicsFailed = MutableStateFlow(false)
+    val topicsNeedsAccess = MutableStateFlow(false)
     val followedTopics: StateFlow<Set<Long>> = c.dao.observeFollowedTopics().map { list -> list.map { it.topicId }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
@@ -373,9 +386,16 @@ class PickCrisesViewModel(private val c: AppContainer) : ViewModel() {
 
     fun loadTopics(force: Boolean = false) = viewModelScope.launch {
         topicsFailed.value = false
-        runCatching { c.repository.topics(force) }
-            .onSuccess { topics.value = it }
-            .onFailure { topicsFailed.value = true }
+        topicsNeedsAccess.value = false
+        try {
+            topics.value = c.repository.topics(force)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: io.relais.api.ApiException.NoAppname) {
+            topicsNeedsAccess.value = true
+        } catch (e: Exception) {
+            topicsFailed.value = true
+        }
     }
 
     fun toggleTopic(topic: io.relais.api.TopicInfo, follow: Boolean) = viewModelScope.launch {
@@ -398,6 +418,7 @@ fun PickCrisesScreen(nav: Nav) {
     val matches = all.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) || it.countries.any { c -> c.name.contains(query.trim(), ignoreCase = true) } }
     val topics by vm.topics.collectAsStateWithLifecycle()
     val topicsFailed by vm.topicsFailed.collectAsStateWithLifecycle()
+    val topicsNeedsAccess by vm.topicsNeedsAccess.collectAsStateWithLifecycle()
     val followedTopics by vm.followedTopics.collectAsStateWithLifecycle()
     val topicMatches = topics.orEmpty().filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
 
@@ -420,7 +441,7 @@ fun PickCrisesScreen(nav: Nav) {
             LoadErrorBanner(state.error, onRetry = { vm.load() }, onOpenSettings = nav::settings, persistent = state.crises == null)
             LazyColumn(Modifier.weight(1f).testTag("pick_crises")) {
                 // Regional crises first (topics, lot 3): editors' pages that span countries.
-                regionalCrises(topicMatches, topics != null, topicsFailed, followedTopics, onToggle = vm::toggleTopic, onRetry = { vm.loadTopics(force = true) })
+                regionalCrises(topicMatches, topics != null, topicsFailed, topicsNeedsAccess, followedTopics, onToggle = vm::toggleTopic, onRetry = { vm.loadTopics(force = true) })
                 if (state.crises != null && matches.isEmpty()) {
                     item {
                         // A search with no match is often a conflict (passe-v0.2.md 1.2): say so, offer countries.
