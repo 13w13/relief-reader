@@ -40,6 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -589,10 +592,12 @@ private fun LazyListScope.todayPage(
 @Composable
 private fun ContinueLine(report: ReportEntity, percent: Int, onClick: () -> Unit, onHide: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val removeLabel = stringResource(R.string.today_remove_continue)
     Box {
         Row(
             Modifier.fillMaxWidth().testTag("doc_${report.id}")
                 .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .semantics { customActions = listOf(CustomAccessibilityAction(removeLabel) { onHide(); true }) }
                 .padding(horizontal = Space.screen, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -611,7 +616,7 @@ private fun ContinueLine(report: ReportEntity, percent: Int, onClick: () -> Unit
             )
         }
         androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.today_remove_continue)) }, onClick = { menu = false; onHide() })
+            DropdownMenuItem(text = { Text(removeLabel) }, onClick = { menu = false; onHide() })
         }
     }
 }

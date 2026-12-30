@@ -6,13 +6,13 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -107,21 +108,34 @@ fun FilterRow(
     }
 }
 
-/** A pill of the row: outlined in ink 2, or filled primaryContainer and SemiBold when active. */
+/** A pill of the row: outlined when inactive; filled primaryContainer + border + check when active (never color-only). */
 @Composable
 internal fun FilterPill(label: String, active: Boolean, onClick: () -> Unit, tag: String) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrast.current
     Surface(
         shape = CircleShape,
         color = if (active) cs.primaryContainer else Color.Transparent,
-        border = if (active) null else BorderStroke(1.dp, cs.outline),
+        border = if (active) BorderStroke(if (highContrast) 2.dp else 1.5.dp, cs.primary) else BorderStroke(1.dp, cs.outline),
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .height(Space.chip)
             .selectable(selected = active, role = Role.RadioButton, onClick = onClick)
             .testTag(tag),
     ) {
-        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (active) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge.copy(

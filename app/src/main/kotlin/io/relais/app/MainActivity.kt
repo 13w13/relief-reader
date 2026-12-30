@@ -95,7 +95,12 @@ class MainActivity : ComponentActivity() {
             // Pages of reliefweb.int open in a browser, never back in Re.L (review of PR 47).
             val uriHandler = androidx.compose.runtime.remember { io.relais.app.ui.RelaisUriHandler(this@MainActivity) }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides uriHandler) {
-                RelaisTheme(darkTheme = dark, display = DisplaySize.of(settings?.display)) {
+                RelaisTheme(
+                    darkTheme = dark,
+                    display = DisplaySize.of(settings?.display),
+                    highContrast = settings?.highContrast == true,
+                    sansReading = settings?.sansReading == true,
+                ) {
                     // testTagsAsResourceId exposes the test tags as resource ids, for the Maestro flows in .maestro/.
                     Surface(
                         Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },

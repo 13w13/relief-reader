@@ -66,6 +66,45 @@ val DarkColors = darkColorScheme(
     outline = Color(0xFF3C4049), outlineVariant = Color(0xFF2A2D33),
 )
 
+/**
+ * High-contrast schemes (Settings > Accessibility): WCAG AAA contrast (>= 10:1 primary, >= 13:1
+ * secondary ink, 21:1 main ink, crisp outlines), designed for low vision and color blindness
+ * (protanopia, deuteranopia, tritanopia, achromatopsia).
+ */
+val LightHighContrastColors = lightColorScheme(
+    primary = Color(0xFF08349E), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD9E6FF), onPrimaryContainer = Color(0xFF062066),
+    background = Color(0xFFFFFFFF), onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFEBEDF0), onSurfaceVariant = Color(0xFF2B2E36),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFEBEDF0),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFDFE2E6),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF2B2E36), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD9E6FF), onSecondaryContainer = Color(0xFF062066),
+    tertiary = Color(0xFF08349E), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD9E6FF), onTertiaryContainer = Color(0xFF062066),
+    inverseSurface = Color(0xFF000000), inverseOnSurface = Color(0xFFFFFFFF), inversePrimary = Color(0xFFA8C9FF),
+    outline = Color(0xFF3E434D), outlineVariant = Color(0xFF6E7480),
+)
+
+val DarkHighContrastColors = darkColorScheme(
+    primary = Color(0xFFA8C9FF), onPrimary = Color(0xFF00143D),
+    primaryContainer = Color(0xFF142A54), onPrimaryContainer = Color(0xFFE5F0FF),
+    background = Color(0xFF000000), onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000), onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF16181C), onSurfaceVariant = Color(0xFFDCE1E8),
+    surfaceContainer = Color(0xFF000000), surfaceContainerHigh = Color(0xFF16181C),
+    surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF0B0C0E), surfaceContainerHighest = Color(0xFF23262E),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFFDCE1E8), onSecondary = Color(0xFF000000),
+    secondaryContainer = Color(0xFF142A54), onSecondaryContainer = Color(0xFFE5F0FF),
+    tertiary = Color(0xFFA8C9FF), onTertiary = Color(0xFF00143D),
+    tertiaryContainer = Color(0xFF142A54), onTertiaryContainer = Color(0xFFE5F0FF),
+    inverseSurface = Color(0xFFFFFFFF), inverseOnSurface = Color(0xFF000000), inversePrimary = Color(0xFF08349E),
+    outline = Color(0xFFA0A8B5), outlineVariant = Color(0xFF6C7380),
+)
+
 @Immutable
 /**
  * Colors outside Material's scheme. [brand] is the red of the icon's dot (theme-compose.md 11.2,
@@ -75,7 +114,20 @@ data class RelaisExtraColors(val image: Color, val highlight: Color, val pdfBack
 
 val LightExtra = RelaisExtraColors(Color(0xFFE6E8EB), Color(0xFFFDE68A), Color(0xFF3A3A3A), Color(0xFF232323), Color(0xFFD9442B))
 val DarkExtra = RelaisExtraColors(Color(0xFF23262C), Color(0xFF4A3D07), Color(0xFF3A3A3A), Color(0xFF232323), Color(0xFFF06A50))
+val LightHighContrastExtra = RelaisExtraColors(Color(0xFFD9DCE0), Color(0xFFFFF066), Color(0xFF2A2A2A), Color(0xFF141414), Color(0xFFB81D0A))
+val DarkHighContrastExtra = RelaisExtraColors(Color(0xFF1D2026), Color(0xFF5C4A00), Color(0xFF2A2A2A), Color(0xFF141414), Color(0xFFFF8F7A))
 val LocalRelaisColors = staticCompositionLocalOf { LightExtra }
+
+/** High-contrast accessibility mode (Settings > Accessibility): reinforces non-color text & border cues. */
+val LocalHighContrast = staticCompositionLocalOf { false }
+
+/** Sans-serif reading text (Settings > Accessibility): switches report/PDF text from Literata to Inter. */
+val LocalSansReading = staticCompositionLocalOf { false }
+
+/** Respects Android's "Remove animations" setting (Settings.Global.ANIMATOR_DURATION_SCALE). */
+fun animationsEnabled(context: android.content.Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+}.getOrDefault(true)
 
 // Literata, Inter and IBM Plex Sans Condensed (SIL Open Font License 1.1), embedded in res/font;
 // licences in licenses/fonts/. Literata and Inter are variable fonts: one file, several weights.
@@ -291,15 +343,31 @@ fun LightSystemBarIcons(onDark: Boolean) {
 fun RelaisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     display: DisplaySize = DisplaySize.Compact,
+    highContrast: Boolean = false,
+    sansReading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val scheme = when {
+        darkTheme && highContrast -> DarkHighContrastColors
+        darkTheme -> DarkColors
+        highContrast -> LightHighContrastColors
+        else -> LightColors
+    }
+    val extra = when {
+        darkTheme && highContrast -> DarkHighContrastExtra
+        darkTheme -> DarkExtra
+        highContrast -> LightHighContrastExtra
+        else -> LightExtra
+    }
     CompositionLocalProvider(
-        LocalRelaisColors provides if (darkTheme) DarkExtra else LightExtra,
+        LocalRelaisColors provides extra,
         LocalDisplaySize provides display,
         LocalDarkTheme provides darkTheme,
+        LocalHighContrast provides highContrast,
+        LocalSansReading provides sansReading,
     ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+            colorScheme = scheme,
             typography = typographyFor(display),
             shapes = RelaisShapes,
             content = content,

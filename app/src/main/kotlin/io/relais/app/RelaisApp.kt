@@ -58,15 +58,28 @@ class RelaisApp : Application(), coil3.SingletonImageLoader.Factory {
             .build()
 
     private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             Work.DIGEST_CHANNEL,
             getString(R.string.notif_channel),
             NotificationManager.IMPORTANCE_DEFAULT,
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        ).apply {
+            description = getString(R.string.notif_channel_desc)
+            enableVibration(true)
+            enableLights(true)
+        }
+        manager.createNotificationChannel(channel)
         // A channel of its own, so that the reader can mute alerts and keep the daily summary.
-        val alerts = NotificationChannel(Work.ALERT_CHANNEL, getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(alerts)
+        val alerts = NotificationChannel(
+            Work.ALERT_CHANNEL,
+            getString(R.string.alert_channel),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = getString(R.string.alert_channel_desc)
+            enableVibration(true)
+            enableLights(true)
+        }
+        manager.createNotificationChannel(alerts)
     }
 }
 

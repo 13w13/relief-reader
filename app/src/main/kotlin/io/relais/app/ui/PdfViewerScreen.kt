@@ -557,12 +557,16 @@ fun PdfViewerScreen(
     // A search result: the passage in the text, the page in the PDF.
     LaunchedEffect(search.current, mode) {
         val match = search.current ?: return@LaunchedEffect
+        val animate = animationsEnabled(context)
         if (mode == PdfMode.TEXT && ready != null) {
             val row = ready.rows.indexOfFirst { it is TextRow.Body && it.page == match.page && it.block == match.block }
                 .takeIf { it >= 0 } ?: ready.rows.indexOfFirst { it.page == match.page && it is TextRow.Link }
-            if (row >= 0) textList.animateScrollToItem(row + lead())
+            if (row >= 0) {
+                if (animate) textList.animateScrollToItem(row + lead()) else textList.scrollToItem(row + lead())
+            }
         } else if (mode == PdfMode.PDF && document != null) {
-            pdfList.animateScrollToItem(match.page.coerceIn(0, document.pageCount - 1))
+            val target = match.page.coerceIn(0, document.pageCount - 1)
+            if (animate) pdfList.animateScrollToItem(target) else pdfList.scrollToItem(target)
         }
     }
 
@@ -766,7 +770,8 @@ fun PdfViewerScreen(
             PdfContentsSheetContent(headings, currentPage) { heading ->
                 showContents = false
                 scope.launch {
-                    textList.animateScrollToItem(rowIndex(ready.rows, heading.page, heading.block, lead()))
+                    val target = rowIndex(ready.rows, heading.page, heading.block, lead())
+                    if (animationsEnabled(context)) textList.animateScrollToItem(target) else textList.scrollToItem(target)
                     vm.flashBlock(heading.page, heading.block)
                 }
             }
@@ -781,7 +786,8 @@ fun PdfViewerScreen(
                     val targetPage = (h.pdfPage ?: 1) - 1
                     showHighlights = false
                     scope.launch {
-                        textList.animateScrollToItem(rowIndex(ready.rows, targetPage, h.blockIndex, lead()))
+                        val target = rowIndex(ready.rows, targetPage, h.blockIndex, lead())
+                        if (animationsEnabled(context)) textList.animateScrollToItem(target) else textList.scrollToItem(target)
                         vm.flashBlock(targetPage, h.blockIndex)
                     }
                 },

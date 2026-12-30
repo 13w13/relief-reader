@@ -12,12 +12,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.font.FontFamily
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.relais.app.data.FileLite
 import io.relais.app.data.HighlightEntity
@@ -126,11 +133,19 @@ class UxPolishTest {
                 }
             }
         }
-        compose.onNodeWithTag("offline_unavailable_1").assertIsDisplayed()
-        compose.onNodeWithText("Needs a connection").assertIsDisplayed()
-        compose.onNodeWithTag("offline_unavailable_2").assertDoesNotExist()
-        compose.onNodeWithText("PDF · 4 pages · 1.2 MB · On this phone").assertIsDisplayed()
-        compose.onNodeWithTag("offline_unavailable_3").assertDoesNotExist()
+        compose.onNodeWithTag("offline_unavailable_1", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Needs a connection", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(
+            "Needs a connection",
+            compose.onNodeWithTag("doc_1").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        compose.onNodeWithTag("offline_unavailable_2", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("PDF · 4 pages · 1.2 MB · On this phone", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("offline_unavailable_3", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(
+            "Read",
+            compose.onNodeWithTag("doc_3").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
     }
 
     @Test
@@ -367,5 +382,99 @@ class UxPolishTest {
         assertEquals(sampleHeadings[1], selectedHeading)
         compose.onNodeWithTag("pdf_hl_42").performClick()
         assertEquals(42L, jumpedHighlight)
+    }
+
+    private fun contrastRatio(a: Color, b: Color): Float {
+        val l1 = maxOf(a.luminance(), b.luminance())
+        val l2 = minOf(a.luminance(), b.luminance())
+        return (l1 + 0.05f) / (l2 + 0.05f)
+    }
+
+    @Test
+    fun highContrastColorSchemesMeetWcagAaa() {
+        for (scheme in listOf(LightHighContrastColors, DarkHighContrastColors)) {
+            assertTrue("main ink contrast", contrastRatio(scheme.onBackground, scheme.background) >= 20.5f)
+            assertTrue("secondary ink contrast", contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 7.0f)
+            assertTrue("primary on surface contrast", contrastRatio(scheme.primary, scheme.surface) >= 10.0f)
+            assertTrue("onPrimary on primary contrast", contrastRatio(scheme.onPrimary, scheme.primary) >= 10.0f)
+            assertTrue("primary container text contrast", contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 7.0f)
+        }
+    }
+
+    @Test
+    fun highContrastDocumentRowAddsNonColorTextCuesAndStateDescription() {
+        val unread = report(20)
+        val read = report(21)
+
+        compose.setContent {
+            RelaisTheme(darkTheme = false, highContrast = true) {
+                Column {
+                    DocumentRow(unread, onClick = {}, isNew = true, isRead = false, isSaved = true, onToggleSave = {})
+                    DocumentRow(read, onClick = {}, isNew = false, isRead = true)
+                }
+            }
+        }
+        compose.onNodeWithTag("kicker_new_label", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("row_read_label_21", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(
+            "New, Saved",
+            compose.onNodeWithTag("doc_20").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            "Read",
+            compose.onNodeWithTag("doc_21").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    fun sansReadingSwitchesReadingTypographyFromLiterataToInter() {
+        var serifBody: FontFamily? = null
+        var sansBody: FontFamily? = null
+        var sansTitle: FontFamily? = null
+
+        compose.setContent {
+            Column {
+                RelaisTheme(darkTheme = false, sansReading = false) {
+                    ReadingTypography(3) { serifBody = MaterialTheme.typography.bodyLarge.fontFamily }
+                }
+                RelaisTheme(darkTheme = false, sansReading = true) {
+                    ReadingTypography(3) {
+                        sansBody = MaterialTheme.typography.bodyLarge.fontFamily
+                        sansTitle = MaterialTheme.typography.headlineSmall.fontFamily
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(Literata, serifBody)
+        assertEquals(Inter, sansBody)
+        assertEquals(Inter, sansTitle)
+    }
+
+    @Test
+    fun accessibilitySectionTogglesSettingsAndOpensAndroidSettings() {
+        var highContrast by mutableStateOf(false)
+        var sansReading by mutableStateOf(false)
+        var openedAndroid = false
+
+        compose.setContent {
+            RelaisTheme(darkTheme = false) {
+                Column {
+                    AccessibilitySection(
+                        highContrast = highContrast,
+                        onHighContrast = { highContrast = it },
+                        sansReading = sansReading,
+                        onSansReading = { sansReading = it },
+                        onOpenAndroidSettings = { openedAndroid = true },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("a11y_high_contrast").assertIsOff().performClick().assertIsOn()
+        assertTrue(highContrast)
+        compose.onNodeWithTag("a11y_sans_reading").assertIsOff().performClick().assertIsOn()
+        assertTrue(sansReading)
+        compose.onNodeWithTag("a11y_system_settings").performClick()
+        assertTrue(openedAndroid)
     }
 }

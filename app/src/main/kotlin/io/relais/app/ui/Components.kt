@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,6 +73,7 @@ import io.relais.api.Display
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import io.relais.app.R
 import io.relais.app.container
 import io.relais.app.data.LoadError
@@ -457,10 +456,20 @@ fun pdfLabel(report: ReportEntity): String? = report.pdf?.size?.let { size -> Di
 @Composable
 fun Kicker(report: ReportEntity, isNew: Boolean, onSourcePage: Long? = null, muted: Boolean = false) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrast.current
     val newLabel = stringResource(R.string.label_new)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (isNew) {
             Box(Modifier.size(7.dp).background(if (muted) cs.outline else cs.primary, CircleShape).semantics { contentDescription = newLabel })
+            if (highContrast) {
+                Text(
+                    newLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (muted) cs.onSurfaceVariant else cs.primary,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("kicker_new_label"),
+                )
+            }
         }
         val format = Display.shortFormat(report.formatId, report.formatName)
         if (format.isNotBlank()) {
@@ -525,93 +534,102 @@ fun DocumentRow(
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrast.current
     var menuOpen by remember { mutableStateOf(false) }
     val moreLabel = stringResource(R.string.action_more)
     val saveLabel = stringResource(if (isSaved) R.string.action_saved else R.string.action_save)
+    val newLabel = stringResource(R.string.label_new)
+    val readLabel = stringResource(R.string.label_read)
+    val savedLabel = stringResource(R.string.action_saved)
+    val offlineLabel = stringResource(R.string.row_needs_connection)
     // Offline, a report with neither its text nor a PDF on the phone: distinct from read
     // (regular weight, softer tint and "Needs a connection"); a tap still opens its notice.
     val dimmed = io.relais.app.data.unreadableOffline(report, LocalOffline.current, LocalPdfsOnPhone.current)
+    val showSave = onToggleSave != null && !report.fromRss
+    val rowState = listOfNotNull(
+        if (isNew && !isRead) newLabel else null,
+        if (isRead) readLabel else null,
+        if (isSaved) savedLabel else null,
+        if (dimmed) offlineLabel else null,
+    ).joinToString(", ")
     Column {
         Box {
-            Column(
-                Modifier.fillMaxWidth().testTag(tag)
-                    .combinedClickable(onClick = onClick, onLongClick = if (menu != null) ({ menuOpen = true }) else null)
-                    .semantics {
-                        val actions = buildList {
-                            if (onToggleSave != null && !report.fromRss) {
-                                add(CustomAccessibilityAction(saveLabel) { onToggleSave(); true })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(
+                    Modifier.weight(1f).testTag(tag)
+                        .combinedClickable(onClick = onClick, onLongClick = if (menu != null) ({ menuOpen = true }) else null)
+                        .semantics {
+                            if (rowState.isNotEmpty()) stateDescription = rowState
+                            val actions = buildList {
+                                if (showSave) {
+                                    add(CustomAccessibilityAction(saveLabel) { onToggleSave!!.invoke(); true })
+                                }
+                                if (menu != null) {
+                                    add(CustomAccessibilityAction(moreLabel) { menuOpen = true; true })
+                                }
                             }
-                            if (menu != null) {
-                                add(CustomAccessibilityAction(moreLabel) { menuOpen = true; true })
-                            }
+                            if (actions.isNotEmpty()) customActions = actions
                         }
-                        if (actions.isNotEmpty()) customActions = actions
-                    }
-                    .padding(horizontal = Space.screen, vertical = Space.rowVertical),
-                verticalArrangement = Arrangement.spacedBy(Space.kickerGap),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Kicker(report, isNew && !isRead, onSourcePage, muted = dimmed)
-                    }
-                    if (onToggleSave != null && !report.fromRss) {
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button, onClickLabel = saveLabel, onClick = onToggleSave)
-                                .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
-                                .testTag("save_row_${report.id}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                contentDescription = saveLabel,
-                                tint = if (isSaved) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = when {
-                            dimmed -> FontWeight.Normal
-                            isRead -> FontWeight.SemiBold
-                            else -> FontWeight.Bold
+                        .padding(start = Space.screen, end = if (showSave) Space.xs else Space.screen, top = Space.rowVertical, bottom = Space.rowVertical),
+                    verticalArrangement = Arrangement.spacedBy(Space.kickerGap),
+                ) {
+                    Kicker(report, isNew && !isRead, onSourcePage, muted = dimmed)
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = when {
+                                dimmed -> FontWeight.Normal
+                                isRead -> FontWeight.SemiBold
+                                else -> FontWeight.Bold
+                            },
+                        ),
+                        color = when {
+                            dimmed -> cs.onSurfaceVariant.copy(alpha = if (highContrast) 0.85f else 0.72f)
+                            isRead -> cs.onSurfaceVariant
+                            else -> cs.onSurface
                         },
-                    ),
-                    color = when {
-                        dimmed -> cs.onSurfaceVariant.copy(alpha = 0.72f)
-                        isRead -> cs.onSurfaceVariant
-                        else -> cs.onSurface
-                    },
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // An old period, the only date besides the kicker's (revue-lecteur-v0.2.md, defect 1).
-                Display.oldCoverage(report.title, report.formatId, report.formatName)?.let { old ->
-                    Text(old, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = if (dimmed) cs.onSurfaceVariant else cs.onSurface)
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // An old period, the only date besides the kicker's (revue-lecteur-v0.2.md, defect 1).
+                    Display.oldCoverage(report.title, report.formatId, report.formatName)?.let { old ->
+                        Text(old, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = if (dimmed) cs.onSurfaceVariant else cs.onSurface)
+                    }
+                    // "Please refer to the attached file": the first lines of the PDF read on the phone (10.9).
+                    if (pdfPreview) io.relais.app.pdf.pdfPreview(report)?.let { io.relais.app.pdf.PdfPreviewLine(it) }
+                    val meta = metaLine(report, inCountry)
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    // "PDF · 12 pages · 2.3 MB · On this phone": what the API or the file on the phone says.
+                    io.relais.app.pdf.PdfFactsLine(report, showOnPhone = status == null && !dimmed)
+                    if (dimmed) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.testTag("offline_unavailable_${report.id}"),
+                        ) {
+                            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                            Text(offlineLabel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                    } else if (highContrast && isRead && status == null) {
+                        Text(readLabel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.testTag("row_read_label_${report.id}"))
+                    }
+                    // Ink 2, in Saved and History alike (theme-compose.md 5.2): blue is for actions,
+                    // unread marks and the active filter.
+                    if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
-                // "Please refer to the attached file": the first lines of the PDF read on the phone (10.9).
-                if (pdfPreview) io.relais.app.pdf.pdfPreview(report)?.let { io.relais.app.pdf.PdfPreviewLine(it) }
-                val meta = metaLine(report, inCountry)
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                // "PDF · 12 pages · 2.3 MB · On this phone": what the API or the file on the phone says.
-                io.relais.app.pdf.PdfFactsLine(report, showOnPhone = status == null && !dimmed)
-                if (dimmed) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.testTag("offline_unavailable_${report.id}"),
+                if (showSave) {
+                    IconButton(
+                        onClick = onToggleSave!!,
+                        modifier = Modifier.padding(end = 2.dp, top = 2.dp).testTag("save_row_${report.id}"),
                     ) {
-                        Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
-                        Text(stringResource(R.string.row_needs_connection), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Icon(
+                            if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = saveLabel,
+                            tint = if (isSaved) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
-                // Ink 2, in Saved and History alike (theme-compose.md 5.2): blue is for actions,
-                // unread marks and the active filter.
-                if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             if (menu != null) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
@@ -667,15 +685,16 @@ fun OnPageSettled(pager: androidx.compose.foundation.pager.PagerState, onSettled
     }
 }
 
-/** The report at the reader's text size: body and title scale, lists and interface do not. */
+/** The report at the reader's text size (and optional sans-serif reading font): body and title scale, lists do not. */
 @Composable
 fun ReadingTypography(size: Int, content: @Composable () -> Unit) {
     val step = TextStep.of(size)
+    val family = if (LocalSansReading.current) Inter else Literata
     val t = MaterialTheme.typography
     MaterialTheme(
         typography = t.copy(
-            bodyLarge = t.bodyLarge.copy(fontSize = step.body, lineHeight = step.line),
-            headlineSmall = t.headlineSmall.copy(fontSize = step.title, lineHeight = step.titleLine),
+            bodyLarge = t.bodyLarge.copy(fontFamily = family, fontSize = step.body, lineHeight = step.line),
+            headlineSmall = t.headlineSmall.copy(fontFamily = family, fontSize = step.title, lineHeight = step.titleLine),
         ),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalTextStep provides step, content = content)

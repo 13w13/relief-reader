@@ -143,7 +143,10 @@ fun HeadlinePile(
         SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(url).build())
     }
     fun go(page: Int) {
-        scope.launch { pager.animateScrollToPage(page.coerceIn(0, total)) }
+        val target = page.coerceIn(0, total)
+        scope.launch {
+            if (animationsEnabled(context)) pager.animateScrollToPage(target) else pager.scrollToPage(target)
+        }
     }
     // Every card has the same height (fixed lines); the end card takes at least that height, so
     // that the page does not jump from one card to the next.
@@ -408,19 +411,26 @@ private fun PileBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 18 dp each, narrower from 9 headlines on to fit, 6 dp at least; none beyond 20.
+                // Thickness also marks state (5 dp current, 3.5 dp unread, 1.5 dp read), never color alone.
                 if (total <= MAX_STROKES) headlines.forEachIndexed { i, report ->
+                    val read = report.id in readIds
                     val color = when {
                         i == current -> cs.onSurface
-                        report.id in readIds -> cs.outline
-                        else -> cs.primary.copy(alpha = 0.45f)
+                        read -> cs.outline
+                        else -> cs.primary.copy(alpha = 0.78f)
+                    }
+                    val height = when {
+                        i == current -> 5.dp
+                        read -> 1.5.dp
+                        else -> 3.5.dp
                     }
                     Box(
                         Modifier.weight(1f, fill = false).widthIn(min = 6.dp, max = 18.dp).fillMaxWidth()
-                            .height(if (i == current) 4.dp else 3.dp).background(color, RoundedCornerShape(2.dp)),
+                            .height(height).background(color, RoundedCornerShape(2.dp)),
                     )
                 }
                 if (total <= MAX_STROKES) Box(
-                    Modifier.width(6.dp).height(if (current >= total) 4.dp else 3.dp)
+                    Modifier.width(6.dp).height(if (current >= total) 5.dp else 1.5.dp)
                         .background(if (current >= total) cs.onSurface else cs.outline, RoundedCornerShape(2.dp)),
                 )
             }

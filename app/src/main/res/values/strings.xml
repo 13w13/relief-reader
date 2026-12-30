@@ -776,4 +776,14 @@
     </plurals>
     <string name="following_keep_none_saved">Couldn\'t download those PDFs right now.</string>
     <string name="pile_show_list">List all %1$d headlines</string>
+    <!-- Accessibility & inclusion (color blindness, low vision, dyslexia, TalkBack, deaf/HoH) -->
+    <string name="settings_accessibility">Accessibility</string>
+    <string name="a11y_high_contrast">High contrast</string>
+    <string name="a11y_high_contrast_help">Stronger contrast, borders on active filters, and text labels for new and read items. Helps with color blindness and low vision.</string>
+    <string name="a11y_sans_reading">Sans-serif reading text</string>
+    <string name="a11y_sans_reading_help">Uses a clean sans-serif font in reports and PDFs.</string>
+    <string name="a11y_system_note">Re.L has no audio-only alerts and follows Android\'s TalkBack, font size, remove animations, and notification vibration settings.</string>
+    <string name="a11y_open_android">Android accessibility settings</string>
+    <string name="notif_channel_desc">Daily summary of new headlines and reports, with vibration enabled.</string>
+    <string name="alert_channel_desc">Optional alerts for new appeals and flash updates, with vibration enabled.</string>
 </resources>

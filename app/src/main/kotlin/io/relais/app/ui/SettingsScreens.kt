@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -56,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -271,6 +273,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** "Appearance": saved, then given to Android for the launch window (Android 12 and later). */
     fun setAppearance(appearance: io.relais.app.data.Appearance) = viewModelScope.launch { c.setAppearance(appearance) }
+    fun setHighContrast(on: Boolean) = viewModelScope.launch { c.settings.setHighContrast(on) }
+    fun setSansReading(on: Boolean) = viewModelScope.launch { c.settings.setSansReading(on) }
     fun clearHistory() = viewModelScope.launch { c.repository.clearHistory() }
 
     /** The Library as a file: its name and its JSON (lot 3). */
@@ -470,6 +474,19 @@ fun SettingsScreen(nav: Nav) {
             OpenLinksSetting()
             HorizontalDivider(Modifier.padding(top = 8.dp))
 
+            AccessibilitySection(
+                highContrast = s.highContrast,
+                onHighContrast = vm::setHighContrast,
+                sansReading = s.sansReading,
+                onSansReading = vm::setSansReading,
+                onOpenAndroidSettings = {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                },
+            )
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+
             SectionHeader(stringResource(R.string.settings_library))
             SettingText(stringResource(R.string.settings_keep_history))
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -592,6 +609,60 @@ fun SettingsScreen(nav: Nav) {
             },
             dismissButton = { TextButton(onClick = { confirmPdfs = false }) { Text(stringResource(R.string.report_cancel)) } },
         )
+    }
+}
+
+/**
+ * Settings > Accessibility: high contrast (WCAG AAA + non-color cues for color blindness and low
+ * vision), sans-serif reading text, and a shortcut to Android's own accessibility settings.
+ */
+@Composable
+fun AccessibilitySection(
+    highContrast: Boolean,
+    onHighContrast: (Boolean) -> Unit,
+    sansReading: Boolean,
+    onSansReading: (Boolean) -> Unit,
+    onOpenAndroidSettings: (() -> Unit)? = null,
+) {
+    SectionHeader(stringResource(R.string.settings_accessibility))
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(
+                value = highContrast,
+                role = Role.Switch,
+                onValueChange = onHighContrast,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("a11y_high_contrast"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.a11y_high_contrast), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = highContrast, onCheckedChange = null)
+    }
+    SettingText(stringResource(R.string.a11y_high_contrast_help), secondary = true)
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(
+                value = sansReading,
+                role = Role.Switch,
+                onValueChange = onSansReading,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("a11y_sans_reading"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.a11y_sans_reading), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = sansReading, onCheckedChange = null)
+    }
+    SettingText(stringResource(R.string.a11y_sans_reading_help), secondary = true)
+    SettingText(stringResource(R.string.a11y_system_note), secondary = true)
+    if (onOpenAndroidSettings != null) {
+        TextButton(
+            onClick = onOpenAndroidSettings,
+            modifier = Modifier.padding(horizontal = 8.dp).testTag("a11y_system_settings"),
+        ) {
+            Text(stringResource(R.string.a11y_open_android))
+        }
     }
 }
 

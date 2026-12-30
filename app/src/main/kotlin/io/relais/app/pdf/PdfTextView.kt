@@ -79,8 +79,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -323,7 +325,7 @@ fun PdfSearchField(
                 stringResource(R.string.pdf_search_count, current + 1, count),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(start = Space.s).testTag("pdf_search_count"),
+                modifier = Modifier.padding(start = Space.s).semantics { liveRegion = LiveRegionMode.Polite }.testTag("pdf_search_count"),
             )
         }
         IconButton(onClick = { browse(onPrevious) }, enabled = count > 0) {
@@ -388,7 +390,8 @@ fun PdfSearchResults(query: String, results: List<Pair<TextMatch, String>>, onOp
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.xs).testTag("pdf_search_summary"),
+                modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.xs)
+                    .semantics { liveRegion = LiveRegionMode.Polite }.testTag("pdf_search_summary"),
             )
             val shown = if (all) results else results.take(SHOWN_RESULTS)
             shown.forEachIndexed { index, (match, snippet) ->
