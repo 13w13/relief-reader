@@ -1,6 +1,6 @@
 # Publishing a version
 
-For the maintainer. Each version is one commit on `main`, then a tag `vX.Y.Z`; `release.yml` builds, signs and publishes the APK after approval in the `release` environment.
+For the maintainer. Tag the version commit on `main` with `vX.Y.Z`. The release workflow builds the unsigned APK first. After approval in the `release` environment, a fresh runner signs it with `apksigner`. The publication job checks the certificate and checksum before publishing the APK, R8 mapping and provenance attestation. Store the four `RELEASE_*` signing secrets in the `release` environment so only the approved job can access them.
 
 ## In the version commit
 
