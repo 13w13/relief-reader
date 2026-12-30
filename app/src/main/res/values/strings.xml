@@ -50,6 +50,8 @@
     <string name="access_headlines_note">You\'ll see ReliefWeb\'s latest headlines with a short summary. Add an appname later in Settings to read full reports, country pages and search.</string>
     <string name="access_field">ReliefWeb appname</string>
     <string name="access_field_help">It stays on this phone.</string>
+    <string name="access_show_appname">Show appname</string>
+    <string name="access_hide_appname">Hide appname</string>
     <string name="access_help_link">Request an appname</string>
     <string name="access_check">Check and continue</string>
     <string name="access_headlines_only">Continue with headlines only</string>
@@ -605,6 +607,8 @@
     <string name="about_made_with">Made with ♥ in my free time.</string>
     <string name="about_star">Like Re.L? Star it on GitHub</string>
     <string name="about_open_issue">An idea or a problem? Open an issue</string>
+    <string name="about_copy_info">Copy app info</string>
+    <string name="about_info_copied">App info copied.</string>
     <!-- The pile of headlines on Today, and the block at the end of a report opened from it (v0.4). -->
     <plurals name="today_new_since_visit">
         <item quantity="one">%d new since your last visit</item>
@@ -706,6 +710,7 @@
     <string name="topic_show_more">Show more</string>
     <string name="topic_show_less">Show less</string>
     <string name="topics_failed">ReliefWeb\'s regional crises can\'t be loaded right now.</string>
+    <string name="topics_needs_access">Regional crises need an appname.</string>
     <!-- What's new in 0.5 (equipe/produit/notes-v0.5.0.md). -->
     <string name="whats_new_05_lead_1">Search by organization and theme.</string>
     <string name="whats_new_05_text_1">In Search, tap Filters.</string>
@@ -744,4 +749,10 @@
     <string name="whats_new_08_text_2">Sort saved reports by project; export a folder with its highlights.</string>
     <string name="whats_new_08_lead_3">Safer with other apps.</string>
     <string name="whats_new_08_text_3">They can no longer add a report to your History.</string>
+    <string name="whats_new_081_lead_1">See your appname as you type.</string>
+    <string name="whats_new_081_text_1">Tap the eye in ReliefWeb access to check for typos.</string>
+    <string name="whats_new_081_lead_2">Copy app info for bug reports.</string>
+    <string name="whats_new_081_text_2">Settings &gt; About Re.L copies version and phone model.</string>
+    <string name="whats_new_081_lead_3">Clearer access errors.</string>
+    <string name="whats_new_081_text_3">New appnames work right after a rate limit; clearer message for regional crises.</string>
 </resources>

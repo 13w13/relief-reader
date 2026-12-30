@@ -47,7 +47,7 @@ fun Throwable.toLoadError(): LoadError = when (this) {
     else -> LoadError.OTHER
 }
 
-enum class AccessCheck { OK, REFUSED, NO_NETWORK, OTHER }
+enum class AccessCheck { OK, REFUSED, RATE_LIMITED, NO_NETWORK, OTHER }
 
 data class SearchParams(
     val text: String,
@@ -1075,17 +1075,32 @@ class Repository(
 
     // --- Access -------------------------------------------------------------------------
 
-    /** M3 and M12: checks an appname with one call. `candidate == null` checks the current one. */
+    /**
+     * M3 and M12: checks an appname with one call. `candidate == null` checks the current one.
+     * A new [candidate] is probed directly even if an earlier appname hit a rate limit; once it
+     * works, any stored rate limit or access refusal from the previous one is cleared.
+     */
     suspend fun checkAccess(candidate: String? = null): AccessCheck {
         val name = candidate?.trim()?.takeIf { it.isNotEmpty() } ?: appname() ?: return AccessCheck.REFUSED
-        val probe = ReliefWebClient(http, { name }, onCall = ::countCall)
+        val probe = if (candidate == null) {
+            ReliefWebClient(http, { name }, onCall = ::countCall)
+        } else {
+            ReliefWebClient(http, { name })
+        }
         return try {
             probe.check()
+            if (candidate != null) {
+                val s = settings.current()
+                if (s.blockedUntil > 0) settings.setBlockedUntil(0)
+                if (s.accessDenied) settings.setAccessDenied(false)
+            }
             AccessCheck.OK
         } catch (e: ApiException.AccessDenied) {
             AccessCheck.REFUSED
         } catch (e: ApiException.BadRequest) {
             AccessCheck.REFUSED
+        } catch (e: ApiException.RateLimited) {
+            AccessCheck.RATE_LIMITED
         } catch (e: ApiException.Network) {
             AccessCheck.NO_NETWORK
         } catch (e: ApiException) {

@@ -41,10 +41,6 @@ val updateCheck: Boolean = (providers.gradleProperty("updateCheck").orNull
     ?: providers.environmentVariable("REL_UPDATE_CHECK").orNull
     ?: "true").trim().lowercase() != "false"
 
-// Release key: decoded by release.yml from the RELEASE_* secrets when they exist.
-// Without them, release builds are left unsigned (F-Droid signs its own).
-val releaseKeystore: String? = providers.environmentVariable("RELEASE_KEYSTORE_FILE").orNull?.takeIf { it.isNotBlank() }
-
 android {
     namespace = "io.relais.app"
     compileSdk = 36
@@ -55,13 +51,13 @@ android {
         applicationId = "org.relreader.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.8.0"
+        versionCode = 19
+        versionName = "0.8.1"
         // The day this version is published, written by hand with versionName (yyyy-MM-dd; see
         // RELEASING.md). Never the build time: the build stays reproducible for F-Droid. 60 days
         // later, Today suggests checking for a newer one (UpdateCheck.Aging). ci.yml checks it is
         // a date; release.yml also checks it is within 7 days of the tag.
-        val releaseDate = "2026-11-18"
+        val releaseDate = "2026-12-30"
         buildConfigField("String", "RELEASE_DATE", "\"$releaseDate\"")
         buildConfigField("String", "RELIEFWEB_APPNAME", reliefwebAppname.trim().asJavaString())
         buildConfigField("String", "SOURCE_URL", buildLink("REL_SOURCE_URL", "https://github.com/13w13/relief-reader").trim().asJavaString())
@@ -81,14 +77,6 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = file(releaseKeystore)
-                storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").orNull
-                keyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull
-                keyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
-            }
-        }
     }
 
     buildTypes {
@@ -102,9 +90,7 @@ android {
             // Since v0.3.1 no release APK carries an appname, whatever the environment: each
             // reader enters their own. Only debug builds (the journeys) read RELIEFWEB_APPNAME.
             buildConfigField("String", "RELIEFWEB_APPNAME", "\"\"")
-            // Without the release key, an unsigned APK: F-Droid builds Re.L and signs it with its
-            // own key. release.yml requires the key, so no published APK is ever unsigned.
-            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+            // Gradle produces the unsigned APK. The release workflow signs on a separate runner.
         }
         // The release build, R8 included, signed with the shared debug key and installed beside
         // Re.L (org.relreader.app.minified): a code R8 removed by mistake crashes only in the

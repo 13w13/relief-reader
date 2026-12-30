@@ -1,0 +1,37 @@
+name: Bug report
+description: Something did not work or looked wrong in Re.L.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. **Never paste your ReliefWeb appname here.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell us what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which screen you were on and what you tapped (if repeatable).
+  - type: input
+    id: info
+    attributes:
+      label: App and phone info
+      description: In Re.L, go to Settings > About Re.L > Copy app info and paste the line here.
+      placeholder: "Re.L 0.8.1 (19) · Android 15 (API 35) · Pixel 8"
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: ReliefWeb access
+      options:
+        - With an appname
+        - Headlines only (no appname)
+    validations:
+      required: false
