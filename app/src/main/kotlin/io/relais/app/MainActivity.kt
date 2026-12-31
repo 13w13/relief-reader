@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 RelaisTheme(
                     darkTheme = dark,
                     display = DisplaySize.of(settings?.display),
+                    palette = io.relais.app.data.ColorPalette.of(settings?.palette),
                     highContrast = settings?.highContrast == true,
                     sansReading = settings?.sansReading == true,
                 ) {

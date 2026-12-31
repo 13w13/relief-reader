@@ -12,6 +12,9 @@ import android.app.TimePickerDialog
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
@@ -19,17 +22,23 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -41,9 +50,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,11 +64,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -273,6 +287,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** "Appearance": saved, then given to Android for the launch window (Android 12 and later). */
     fun setAppearance(appearance: io.relais.app.data.Appearance) = viewModelScope.launch { c.setAppearance(appearance) }
+    fun setPalette(palette: io.relais.app.data.ColorPalette) = viewModelScope.launch { c.settings.setPalette(palette) }
     fun setHighContrast(on: Boolean) = viewModelScope.launch { c.settings.setHighContrast(on) }
     fun setSansReading(on: Boolean) = viewModelScope.launch { c.settings.setSansReading(on) }
     fun clearHistory() = viewModelScope.launch { c.repository.clearHistory() }
@@ -443,6 +458,12 @@ fun SettingsScreen(nav: Nav) {
 
             SectionHeader(stringResource(R.string.settings_reading))
             AppearanceChoice(io.relais.app.data.Appearance.of(s.appearance), onChoose = vm::setAppearance)
+            PaletteChoice(
+                current = io.relais.app.data.ColorPalette.of(s.palette),
+                darkTheme = LocalDarkTheme.current,
+                highContrast = s.highContrast,
+                onChoose = vm::setPalette,
+            )
             // "Display" for the whole app, then the report text (theme-compose.md 12.6).
             TextSizeControl(
                 s.readingSize,
@@ -817,6 +838,92 @@ internal fun AppearanceChoice(
 }
 
 /**
+ * Optional colour palettes (v0.9, Settings > Reading): Default (A2 news), Paper (DA Direction A,
+ * Edition), Atlas (DA Direction C, Atlas), and Field (DA Direction B, Field log). Each pill previews
+ * the palette's paper and accent in the active light/dark mode and carries a check + crisp border
+ * when active. High Contrast in Accessibility takes precedence when enabled.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PaletteChoice(
+    current: io.relais.app.data.ColorPalette,
+    darkTheme: Boolean,
+    highContrast: Boolean,
+    inset: androidx.compose.ui.unit.Dp = Space.screen,
+    onChoose: (io.relais.app.data.ColorPalette) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Text(
+        stringResource(R.string.settings_palette),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(horizontal = inset).padding(top = Space.m, bottom = Space.m),
+    )
+    FlowRow(
+        Modifier.padding(horizontal = inset).selectableGroup().testTag("palette_choice"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        io.relais.app.data.ColorPalette.entries.forEach { palette ->
+            val selected = palette == current
+            val preview = colorSchemeFor(palette, darkTheme = darkTheme, highContrast = false)
+            val label = stringResource(
+                when (palette) {
+                    io.relais.app.data.ColorPalette.DEFAULT -> R.string.palette_default
+                    io.relais.app.data.ColorPalette.PAPER -> R.string.palette_paper
+                    io.relais.app.data.ColorPalette.ATLAS -> R.string.palette_atlas
+                    io.relais.app.data.ColorPalette.FIELD -> R.string.palette_field
+                },
+            )
+            Surface(
+                shape = CircleShape,
+                color = if (selected) cs.primaryContainer else Color.Transparent,
+                border = if (selected) BorderStroke(if (highContrast) 2.dp else 1.5.dp, cs.primary) else BorderStroke(1.dp, cs.outline),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onChoose(palette) })
+                    .testTag("palette_" + palette.name.lowercase()),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        Modifier.size(18.dp).clip(CircleShape).border(1.dp, cs.outline, CircleShape),
+                    ) {
+                        Box(Modifier.weight(1f).fillMaxHeight().background(preview.background))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(preview.primary))
+                    }
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+    if (highContrast) {
+        SettingText(
+            stringResource(R.string.palette_high_contrast_note),
+            secondary = true,
+            modifier = Modifier.testTag("palette_hc_note"),
+        )
+    }
+}
+
+/**
  * "Open ReliefWeb links in Re.L" (17/11). Re.L does not own reliefweb.int. From Android 12, its
  * links go to the browser until the reader adds reliefweb.int in Re.L's "Open by default"
  * settings, which the button opens. Before Android 12, Android asks at the link which app opens
@@ -846,12 +953,12 @@ private fun openLinkSettings(context: android.content.Context) {
 }
 
 @Composable
-private fun SettingText(text: String, secondary: Boolean = false) {
+private fun SettingText(text: String, secondary: Boolean = false, modifier: Modifier = Modifier) {
     Text(
         text,
         style = if (secondary) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
         color = if (secondary) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.relais.app.data.ColorPalette
 import io.relais.app.data.FileLite
 import io.relais.app.data.HighlightEntity
 import io.relais.app.data.Preload
@@ -476,5 +478,63 @@ class UxPolishTest {
         assertTrue(sansReading)
         compose.onNodeWithTag("a11y_system_settings").performClick()
         assertTrue(openedAndroid)
+    }
+
+    @Test
+    fun allOptionalColorPalettesMeetContrastAndHighContrastOverrides() {
+        for (palette in ColorPalette.entries) {
+            for (dark in listOf(false, true)) {
+                val scheme = colorSchemeFor(palette, darkTheme = dark, highContrast = false)
+                val extra = extraColorsFor(palette, darkTheme = dark, highContrast = false)
+                val tag = "${palette.name}/${if (dark) "dark" else "light"}"
+                assertTrue("$tag ink/bg", contrastRatio(scheme.onBackground, scheme.background) >= 12.0f)
+                assertTrue("$tag ink2/bg", contrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 5.5f)
+                assertTrue("$tag primary/bg", contrastRatio(scheme.primary, scheme.surface) >= 5.5f)
+                assertTrue("$tag onPrimary/primary", contrastRatio(scheme.onPrimary, scheme.primary) >= 5.5f)
+                assertTrue("$tag onPrimaryContainer/primaryContainer", contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 7.0f)
+                assertTrue("$tag ink/highlight", contrastRatio(scheme.onSurface, extra.highlight) >= 7.0f)
+
+                val hcScheme = colorSchemeFor(palette, darkTheme = dark, highContrast = true)
+                assertEquals(if (dark) DarkHighContrastColors else LightHighContrastColors, hcScheme)
+            }
+        }
+    }
+
+    @Test
+    fun paletteChoiceSwitchesPalettesAndShowsHighContrastNote() {
+        var selected by mutableStateOf(ColorPalette.DEFAULT)
+        var highContrast by mutableStateOf(false)
+
+        compose.setContent {
+            RelaisTheme(darkTheme = false, palette = selected, highContrast = highContrast) {
+                Column {
+                    PaletteChoice(
+                        current = selected,
+                        darkTheme = false,
+                        highContrast = highContrast,
+                        onChoose = { selected = it },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("palette_default").assertIsSelected()
+        compose.onNodeWithTag("palette_hc_note").assertDoesNotExist()
+        compose.onNodeWithTag("palette_paper").performClick()
+        assertEquals(ColorPalette.PAPER, selected)
+        compose.onNodeWithTag("palette_atlas").performClick()
+        assertEquals(ColorPalette.ATLAS, selected)
+        compose.onNodeWithTag("palette_field").performClick()
+        assertEquals(ColorPalette.FIELD, selected)
+
+        highContrast = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("palette_hc_note").assertIsDisplayed()
+    }
+
+    @Test
+    fun whatsNewIncludesVersion09() {
+        val release = WhatsNew.of(20)
+        assertEquals("0.9", release?.label)
+        assertEquals(5, release?.lines?.size)
     }
 }
