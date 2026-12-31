@@ -394,7 +394,11 @@ fun LibraryScreen(nav: Nav) {
                     val active = index == pager.currentPage
                     Tab(
                         selected = active,
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                        onClick = {
+                            scope.launch {
+                                if (animationsEnabled(context)) pager.animateScrollToPage(index) else pager.scrollToPage(index)
+                            }
+                        },
                         selectedContentColor = cs.onSurface,
                         unselectedContentColor = cs.onSurfaceVariant,
                         text = {

@@ -575,6 +575,9 @@ interface RelaisDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertReportTopics(rows: List<ReportTopicEntity>)
 
+    @Query("SELECT reportId, topicId FROM report_topic WHERE topicId IN (SELECT topicId FROM followed_topic)")
+    fun observeFollowedReportTopics(): Flow<List<ReportTopicEntity>>
+
     @Query("DELETE FROM report_topic WHERE topicId = :id")
     suspend fun deleteReportTopics(id: Long)
 

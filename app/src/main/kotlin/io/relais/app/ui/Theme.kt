@@ -4,6 +4,7 @@ package io.relais.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -66,6 +67,150 @@ val DarkColors = darkColorScheme(
     outline = Color(0xFF3C4049), outlineVariant = Color(0xFF2A2D33),
 )
 
+/** Optional DA palette "Paper" (Direction A, Edition): warm newsprint and red-pencil accent. */
+val PaperLightColors = lightColorScheme(
+    primary = Color(0xFF8C1D2B), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF3DDE0), onPrimaryContainer = Color(0xFF5E101B),
+    background = Color(0xFFF4F1EA), onBackground = Color(0xFF191817),
+    surface = Color(0xFFF4F1EA), onSurface = Color(0xFF191817),
+    surfaceVariant = Color(0xFFEAE4D8), onSurfaceVariant = Color(0xFF57534B),
+    surfaceContainer = Color(0xFFF4F1EA), surfaceContainerHigh = Color(0xFFEAE4D8),
+    surfaceContainerLowest = Color(0xFFFBF9F4), surfaceContainerLow = Color(0xFFF4F1EA), surfaceContainerHighest = Color(0xFFE2DACE),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF57534B), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF3DDE0), onSecondaryContainer = Color(0xFF5E101B),
+    tertiary = Color(0xFF8C1D2B), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF3DDE0), onTertiaryContainer = Color(0xFF5E101B),
+    inverseSurface = Color(0xFF191817), inverseOnSurface = Color(0xFFEEE9DF), inversePrimary = Color(0xFFF0A6AE),
+    outline = Color(0xFFB5AC9B), outlineVariant = Color(0xFFDAD2C3),
+)
+
+val PaperDarkColors = darkColorScheme(
+    primary = Color(0xFFE8A0A8), onPrimary = Color(0xFF3A0D13),
+    primaryContainer = Color(0xFF3C1D22), onPrimaryContainer = Color(0xFFF8D4D8),
+    background = Color(0xFF151412), onBackground = Color(0xFFEEE9DF),
+    surface = Color(0xFF151412), onSurface = Color(0xFFEEE9DF),
+    surfaceVariant = Color(0xFF201E1B), onSurfaceVariant = Color(0xFFA8A296),
+    surfaceContainer = Color(0xFF151412), surfaceContainerHigh = Color(0xFF201E1B),
+    surfaceContainerLowest = Color(0xFF0F0E0D), surfaceContainerLow = Color(0xFF151412), surfaceContainerHighest = Color(0xFF2B2824),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFFA8A296), onSecondary = Color(0xFF191817),
+    secondaryContainer = Color(0xFF3C1D22), onSecondaryContainer = Color(0xFFF8D4D8),
+    tertiary = Color(0xFFE8A0A8), onTertiary = Color(0xFF3A0D13),
+    tertiaryContainer = Color(0xFF3C1D22), onTertiaryContainer = Color(0xFFF8D4D8),
+    inverseSurface = Color(0xFFEEE9DF), inverseOnSurface = Color(0xFF191817), inversePrimary = Color(0xFF8C1D2B),
+    outline = Color(0xFF47423B), outlineVariant = Color(0xFF2F2C27),
+)
+
+/** Optional DA palette "Atlas" (Direction C, Atlas): soft linen paper and deep spruce-teal accent. */
+val AtlasLightColors = lightColorScheme(
+    primary = Color(0xFF0B4A41), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFCDEBE4), onPrimaryContainer = Color(0xFF07352F),
+    background = Color(0xFFFBF8F3), onBackground = Color(0xFF1D1B18),
+    surface = Color(0xFFFBF8F3), onSurface = Color(0xFF1D1B18),
+    surfaceVariant = Color(0xFFF1ECE2), onSurfaceVariant = Color(0xFF57524A),
+    surfaceContainer = Color(0xFFFBF8F3), surfaceContainerHigh = Color(0xFFF1ECE2),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFBF8F3), surfaceContainerHighest = Color(0xFFE8E1D5),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF57524A), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCDEBE4), onSecondaryContainer = Color(0xFF07352F),
+    tertiary = Color(0xFF0B4A41), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCDEBE4), onTertiaryContainer = Color(0xFF07352F),
+    inverseSurface = Color(0xFF1D1B18), inverseOnSurface = Color(0xFFEFEAE2), inversePrimary = Color(0xFF7ED4C2),
+    outline = Color(0xFFBDB5A6), outlineVariant = Color(0xFFE2DACB),
+)
+
+val AtlasDarkColors = darkColorScheme(
+    primary = Color(0xFF7ED4C2), onPrimary = Color(0xFF062923),
+    primaryContainer = Color(0xFF183C35), onPrimaryContainer = Color(0xFFCDEBE4),
+    background = Color(0xFF131715), onBackground = Color(0xFFEFEAE2),
+    surface = Color(0xFF131715), onSurface = Color(0xFFEFEAE2),
+    surfaceVariant = Color(0xFF1D2320), onSurfaceVariant = Color(0xFFA9A49A),
+    surfaceContainer = Color(0xFF131715), surfaceContainerHigh = Color(0xFF1D2320),
+    surfaceContainerLowest = Color(0xFF0D100F), surfaceContainerLow = Color(0xFF131715), surfaceContainerHighest = Color(0xFF272F2B),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFFA9A49A), onSecondary = Color(0xFF131715),
+    secondaryContainer = Color(0xFF183C35), onSecondaryContainer = Color(0xFFCDEBE4),
+    tertiary = Color(0xFF7ED4C2), onTertiary = Color(0xFF062923),
+    tertiaryContainer = Color(0xFF183C35), onTertiaryContainer = Color(0xFFCDEBE4),
+    inverseSurface = Color(0xFFEFEAE2), inverseOnSurface = Color(0xFF131715), inversePrimary = Color(0xFF0B4A41),
+    outline = Color(0xFF3E4943), outlineVariant = Color(0xFF2A322E),
+)
+
+/** Optional DA palette "Field" (Direction B, Field log): warm stone / OLED night with ochre-amber accent. */
+val FieldLightColors = lightColorScheme(
+    primary = Color(0xFF734F00), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF5E7BE), onPrimaryContainer = Color(0xFF4A3100),
+    background = Color(0xFFF4F4F1), onBackground = Color(0xFF141618),
+    surface = Color(0xFFF4F4F1), onSurface = Color(0xFF141618),
+    surfaceVariant = Color(0xFFE8E8E3), onSurfaceVariant = Color(0xFF555A60),
+    surfaceContainer = Color(0xFFF4F4F1), surfaceContainerHigh = Color(0xFFE8E8E3),
+    surfaceContainerLowest = Color(0xFFFAF9F6), surfaceContainerLow = Color(0xFFF4F4F1), surfaceContainerHighest = Color(0xFFDFDFD9),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF555A60), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF5E7BE), onSecondaryContainer = Color(0xFF4A3100),
+    tertiary = Color(0xFF734F00), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF5E7BE), onTertiaryContainer = Color(0xFF4A3100),
+    inverseSurface = Color(0xFF141618), inverseOnSurface = Color(0xFFE8E6E1), inversePrimary = Color(0xFFF5B700),
+    outline = Color(0xFFB5B7B2), outlineVariant = Color(0xFFDADBD6),
+)
+
+val FieldDarkColors = darkColorScheme(
+    primary = Color(0xFFF5B700), onPrimary = Color(0xFF1A1200),
+    primaryContainer = Color(0xFF332705), onPrimaryContainer = Color(0xFFFFE38C),
+    background = Color(0xFF111315), onBackground = Color(0xFFE8E6E1),
+    surface = Color(0xFF111315), onSurface = Color(0xFFE8E6E1),
+    surfaceVariant = Color(0xFF1A1D21), onSurfaceVariant = Color(0xFF9DA2A8),
+    surfaceContainer = Color(0xFF111315), surfaceContainerHigh = Color(0xFF1A1D21),
+    surfaceContainerLowest = Color(0xFF0B0D0E), surfaceContainerLow = Color(0xFF111315), surfaceContainerHighest = Color(0xFF25292E),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF9DA2A8), onSecondary = Color(0xFF111315),
+    secondaryContainer = Color(0xFF332705), onSecondaryContainer = Color(0xFFFFE38C),
+    tertiary = Color(0xFFF5B700), onTertiary = Color(0xFF1A1200),
+    tertiaryContainer = Color(0xFF332705), onTertiaryContainer = Color(0xFFFFE38C),
+    inverseSurface = Color(0xFFE8E6E1), inverseOnSurface = Color(0xFF111315), inversePrimary = Color(0xFF734F00),
+    outline = Color(0xFF42474E), outlineVariant = Color(0xFF2C3036),
+)
+
+/**
+ * High-contrast schemes (Settings > Accessibility): WCAG AAA contrast (>= 10:1 primary, >= 13:1
+ * secondary ink, 21:1 main ink, crisp outlines), designed for low vision and color blindness
+ * (protanopia, deuteranopia, tritanopia, achromatopsia).
+ */
+val LightHighContrastColors = lightColorScheme(
+    primary = Color(0xFF08349E), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD9E6FF), onPrimaryContainer = Color(0xFF062066),
+    background = Color(0xFFFFFFFF), onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFEBEDF0), onSurfaceVariant = Color(0xFF2B2E36),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFEBEDF0),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFDFE2E6),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFF2B2E36), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD9E6FF), onSecondaryContainer = Color(0xFF062066),
+    tertiary = Color(0xFF08349E), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD9E6FF), onTertiaryContainer = Color(0xFF062066),
+    inverseSurface = Color(0xFF000000), inverseOnSurface = Color(0xFFFFFFFF), inversePrimary = Color(0xFFA8C9FF),
+    outline = Color(0xFF3E434D), outlineVariant = Color(0xFF6E7480),
+)
+
+val DarkHighContrastColors = darkColorScheme(
+    primary = Color(0xFFA8C9FF), onPrimary = Color(0xFF00143D),
+    primaryContainer = Color(0xFF142A54), onPrimaryContainer = Color(0xFFE5F0FF),
+    background = Color(0xFF000000), onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000), onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF16181C), onSurfaceVariant = Color(0xFFDCE1E8),
+    surfaceContainer = Color(0xFF000000), surfaceContainerHigh = Color(0xFF16181C),
+    surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF0B0C0E), surfaceContainerHighest = Color(0xFF23262E),
+    surfaceTint = Color.Transparent,
+    secondary = Color(0xFFDCE1E8), onSecondary = Color(0xFF000000),
+    secondaryContainer = Color(0xFF142A54), onSecondaryContainer = Color(0xFFE5F0FF),
+    tertiary = Color(0xFFA8C9FF), onTertiary = Color(0xFF00143D),
+    tertiaryContainer = Color(0xFF142A54), onTertiaryContainer = Color(0xFFE5F0FF),
+    inverseSurface = Color(0xFFFFFFFF), inverseOnSurface = Color(0xFF000000), inversePrimary = Color(0xFF08349E),
+    outline = Color(0xFFA0A8B5), outlineVariant = Color(0xFF6C7380),
+)
+
 @Immutable
 /**
  * Colors outside Material's scheme. [brand] is the red of the icon's dot (theme-compose.md 11.2,
@@ -75,7 +220,65 @@ data class RelaisExtraColors(val image: Color, val highlight: Color, val pdfBack
 
 val LightExtra = RelaisExtraColors(Color(0xFFE6E8EB), Color(0xFFFDE68A), Color(0xFF3A3A3A), Color(0xFF232323), Color(0xFFD9442B))
 val DarkExtra = RelaisExtraColors(Color(0xFF23262C), Color(0xFF4A3D07), Color(0xFF3A3A3A), Color(0xFF232323), Color(0xFFF06A50))
+val PaperLightExtra = RelaisExtraColors(Color(0xFFE4DDD0), Color(0xFFF4DF8B), Color(0xFF3A3835), Color(0xFF23211F), Color(0xFFD9442B))
+val PaperDarkExtra = RelaisExtraColors(Color(0xFF26231F), Color(0xFF524410), Color(0xFF3A3835), Color(0xFF23211F), Color(0xFFF06A50))
+val AtlasLightExtra = RelaisExtraColors(Color(0xFFE6DFD2), Color(0xFFF7E28B), Color(0xFF333936), Color(0xFF1F2422), Color(0xFFD9442B))
+val AtlasDarkExtra = RelaisExtraColors(Color(0xFF222825), Color(0xFF4D4210), Color(0xFF333936), Color(0xFF1F2422), Color(0xFFF06A50))
+val FieldLightExtra = RelaisExtraColors(Color(0xFFE2E2DC), Color(0xFFF9E076), Color(0xFF343638), Color(0xFF1F2124), Color(0xFFD9442B))
+val FieldDarkExtra = RelaisExtraColors(Color(0xFF22262B), Color(0xFF524008), Color(0xFF343638), Color(0xFF1F2124), Color(0xFFF06A50))
+val LightHighContrastExtra = RelaisExtraColors(Color(0xFFD9DCE0), Color(0xFFFFF066), Color(0xFF2A2A2A), Color(0xFF141414), Color(0xFFB81D0A))
+val DarkHighContrastExtra = RelaisExtraColors(Color(0xFF1D2026), Color(0xFF5C4A00), Color(0xFF2A2A2A), Color(0xFF141414), Color(0xFFFF8F7A))
 val LocalRelaisColors = staticCompositionLocalOf { LightExtra }
+
+/** Selected colour palette (Settings > Reading); High Contrast takes precedence when enabled. */
+val LocalColorPalette = staticCompositionLocalOf { io.relais.app.data.ColorPalette.DEFAULT }
+
+/** Resolves the Material 3 colour scheme for a palette, light/dark mode and High Contrast flag. */
+fun colorSchemeFor(
+    palette: io.relais.app.data.ColorPalette,
+    darkTheme: Boolean,
+    highContrast: Boolean = false,
+): ColorScheme = when {
+    highContrast && darkTheme -> DarkHighContrastColors
+    highContrast -> LightHighContrastColors
+    palette == io.relais.app.data.ColorPalette.PAPER && darkTheme -> PaperDarkColors
+    palette == io.relais.app.data.ColorPalette.PAPER -> PaperLightColors
+    palette == io.relais.app.data.ColorPalette.ATLAS && darkTheme -> AtlasDarkColors
+    palette == io.relais.app.data.ColorPalette.ATLAS -> AtlasLightColors
+    palette == io.relais.app.data.ColorPalette.FIELD && darkTheme -> FieldDarkColors
+    palette == io.relais.app.data.ColorPalette.FIELD -> FieldLightColors
+    darkTheme -> DarkColors
+    else -> LightColors
+}
+
+/** Resolves the extra theme colours (image placeholder, highlight, PDF bar, brand dot). */
+fun extraColorsFor(
+    palette: io.relais.app.data.ColorPalette,
+    darkTheme: Boolean,
+    highContrast: Boolean = false,
+): RelaisExtraColors = when {
+    highContrast && darkTheme -> DarkHighContrastExtra
+    highContrast -> LightHighContrastExtra
+    palette == io.relais.app.data.ColorPalette.PAPER && darkTheme -> PaperDarkExtra
+    palette == io.relais.app.data.ColorPalette.PAPER -> PaperLightExtra
+    palette == io.relais.app.data.ColorPalette.ATLAS && darkTheme -> AtlasDarkExtra
+    palette == io.relais.app.data.ColorPalette.ATLAS -> AtlasLightExtra
+    palette == io.relais.app.data.ColorPalette.FIELD && darkTheme -> FieldDarkExtra
+    palette == io.relais.app.data.ColorPalette.FIELD -> FieldLightExtra
+    darkTheme -> DarkExtra
+    else -> LightExtra
+}
+
+/** High-contrast accessibility mode (Settings > Accessibility): reinforces non-color text & border cues. */
+val LocalHighContrast = staticCompositionLocalOf { false }
+
+/** Sans-serif reading text (Settings > Accessibility): switches report/PDF text from Literata to Inter. */
+val LocalSansReading = staticCompositionLocalOf { false }
+
+/** Respects Android's "Remove animations" setting (Settings.Global.ANIMATOR_DURATION_SCALE). */
+fun animationsEnabled(context: android.content.Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+}.getOrDefault(true)
 
 // Literata, Inter and IBM Plex Sans Condensed (SIL Open Font License 1.1), embedded in res/font;
 // licences in licenses/fonts/. Literata and Inter are variable fonts: one file, several weights.
@@ -291,15 +494,23 @@ fun LightSystemBarIcons(onDark: Boolean) {
 fun RelaisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     display: DisplaySize = DisplaySize.Compact,
+    palette: io.relais.app.data.ColorPalette = io.relais.app.data.ColorPalette.DEFAULT,
+    highContrast: Boolean = false,
+    sansReading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val scheme = colorSchemeFor(palette, darkTheme, highContrast)
+    val extra = extraColorsFor(palette, darkTheme, highContrast)
     CompositionLocalProvider(
-        LocalRelaisColors provides if (darkTheme) DarkExtra else LightExtra,
+        LocalRelaisColors provides extra,
         LocalDisplaySize provides display,
         LocalDarkTheme provides darkTheme,
+        LocalColorPalette provides palette,
+        LocalHighContrast provides highContrast,
+        LocalSansReading provides sansReading,
     ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+            colorScheme = scheme,
             typography = typographyFor(display),
             shapes = RelaisShapes,
             content = content,

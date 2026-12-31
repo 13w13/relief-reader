@@ -36,4 +36,14 @@
     <string name="pdf_preview_label">From the PDF</string>
     <!-- theme-compose.md 10.12: Library search, results found in the text of PDFs. -->
     <string name="library_found_in_pdfs">Found in PDFs on your phone</string>
+    <!-- Reader contents, highlights list and remaining reading time -->
+    <string name="pdf_contents">Contents</string>
+    <string name="pdf_contents_empty">No headings found in this PDF.</string>
+    <string name="pdf_highlights_title">Highlights in this PDF</string>
+    <plurals name="pdf_highlights_count">
+        <item quantity="one">%d highlight</item>
+        <item quantity="other">%d highlights</item>
+    </plurals>
+    <string name="pdf_min_left">%1$d min left</string>
+    <string name="pdf_page_short">p. %1$d</string>
 </resources>

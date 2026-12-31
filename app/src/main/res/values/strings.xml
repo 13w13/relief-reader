@@ -755,4 +755,53 @@
     <string name="whats_new_081_text_2">Settings &gt; About Re.L copies version and phone model.</string>
     <string name="whats_new_081_lead_3">Clearer access errors.</string>
     <string name="whats_new_081_text_3">New appnames work right after a rate limit; clearer message for regional crises.</string>
+    <!-- UX polish: offline row state, Following subject filter & offline batch download, pile list -->
+    <string name="row_needs_connection">Needs a connection</string>
+    <string name="row_on_phone">On this phone</string>
+    <string name="following_filter_title">Filter Following</string>
+    <string name="following_filter_countries">Countries</string>
+    <string name="following_filter_none">No reports match these filters.</string>
+    <string name="following_keep_offline">Keep PDFs on this phone</string>
+    <plurals name="following_keep_dialog_title">
+        <item quantity="one">Keep %d PDF on this phone?</item>
+        <item quantity="other">Keep %d PDFs on this phone?</item>
+    </plurals>
+    <string name="following_keep_dialog_body">Downloads the latest PDFs in Following (%1$s) so you can read them offline.</string>
+    <string name="following_keep_dialog_body_unknown">Downloads the latest PDFs in Following so you can read them offline.</string>
+    <string name="following_keep_dialog_metered">You\'re on mobile data.</string>
+    <string name="following_keep_progress">Keeping PDFs on this phone (%1$d of %2$d)…</string>
+    <plurals name="following_keep_done">
+        <item quantity="one">Kept %d PDF on this phone.</item>
+        <item quantity="other">Kept %d PDFs on this phone.</item>
+    </plurals>
+    <string name="following_keep_none_saved">Couldn\'t download those PDFs right now.</string>
+    <string name="pile_show_list">List all %1$d headlines</string>
+    <!-- Accessibility & inclusion (color blindness, low vision, dyslexia, TalkBack, deaf/HoH) -->
+    <string name="settings_accessibility">Accessibility</string>
+    <string name="a11y_high_contrast">High contrast</string>
+    <string name="a11y_high_contrast_help">Stronger contrast, borders on active filters, and text labels for new and read items. Helps with color blindness and low vision.</string>
+    <string name="a11y_sans_reading">Sans-serif reading text</string>
+    <string name="a11y_sans_reading_help">Uses a clean sans-serif font in reports and PDFs.</string>
+    <string name="a11y_system_note">Re.L has no audio-only alerts and follows Android\'s TalkBack, font size, remove animations, and notification vibration settings.</string>
+    <string name="a11y_open_android">Android accessibility settings</string>
+    <string name="notif_channel_desc">Daily summary of new headlines and reports, with vibration enabled.</string>
+    <string name="alert_channel_desc">Optional alerts for new appeals and flash updates, with vibration enabled.</string>
+    <!-- Optional DA colour palettes (v0.9) -->
+    <string name="settings_palette">Colour palette</string>
+    <string name="palette_default">Default</string>
+    <string name="palette_paper">Paper</string>
+    <string name="palette_atlas">Atlas</string>
+    <string name="palette_field">Field</string>
+    <string name="palette_high_contrast_note">High contrast is on in Accessibility and overrides the colour palette.</string>
+    <!-- What's new 0.9 -->
+    <string name="whats_new_09_lead_1">Quick triage from lists.</string>
+    <string name="whats_new_09_text_1">Tap the bookmark on any row; long-press for folders and share.</string>
+    <string name="whats_new_09_lead_2">Read and offline status.</string>
+    <string name="whats_new_09_text_2">Lists show read items, cached PDFs, and what needs a connection.</string>
+    <string name="whats_new_09_lead_3">Following and PDF reader.</string>
+    <string name="whats_new_09_text_3">Filter by subject, download PDFs, and jump to headings or notes.</string>
+    <string name="whats_new_09_lead_4">Accessibility settings.</string>
+    <string name="whats_new_09_text_4">High contrast, sans-serif text, non-color cues, and vibration.</string>
+    <string name="whats_new_09_lead_5">Optional colour palettes.</string>
+    <string name="whats_new_09_text_5">Try Paper, Atlas, or Field in Settings &gt; Reading, light or dark.</string>
 </resources>

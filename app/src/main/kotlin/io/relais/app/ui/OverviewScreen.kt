@@ -120,6 +120,7 @@ fun OverviewScreen(countryId: Long, name: String, since: Long, nav: Nav) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val rowActions = rememberReportRowActions(snackbar)
     val country by vm.country.collectAsStateWithLifecycle()
     val title = name.ifBlank { country?.displayName.orEmpty() }
 
@@ -128,7 +129,7 @@ fun OverviewScreen(countryId: Long, name: String, since: Long, nav: Nav) {
             LoadErrorBanner(error, onRetry = { vm.refresh() }, onOpenSettings = nav::settings, cachedAt = ov.fetchedAt, persistent = ov.fetchedAt == null, snackbar = snackbar)
             val pull = rememberPull(ov.fetchedAt, snackbar) { vm.refresh() }
             Refreshable(loading = loading, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
-                OverviewPage(countryId, title, country, vm, nav)
+                OverviewPage(countryId, title, country, vm, nav, rowActions)
             }
         }
     }
@@ -142,7 +143,7 @@ private fun pinLabel(kind: PinKind): String = when (kind) {
 }
 
 /** The pinned slots (passe-v0.2.md, 3): a label, the document, and "Hide". */
-private fun LazyListScope.pinnedItems(pins: List<Pin>, vm: OverviewViewModel, nav: Nav) {
+private fun LazyListScope.pinnedItems(pins: List<Pin>, vm: OverviewViewModel, nav: Nav, rowActions: ReportRowActions) {
     if (pins.isEmpty()) return
     // theme-compose.md 10.7: one block on surfaceVariant, radius 12 dp, a hairline between pins.
     item(key = "pinned") {
@@ -155,7 +156,7 @@ private fun LazyListScope.pinnedItems(pins: List<Pin>, vm: OverviewViewModel, na
             Column {
                 pins.forEachIndexed { i, pin ->
                     if (i > 0) HorizontalDivider(thickness = Hairline, color = cs.outlineVariant)
-                    PinnedRow(pin, vm, nav)
+                    PinnedRow(pin, vm, nav, rowActions)
                 }
             }
         }
@@ -163,7 +164,7 @@ private fun LazyListScope.pinnedItems(pins: List<Pin>, vm: OverviewViewModel, na
 }
 
 @Composable
-private fun PinnedRow(pin: Pin, vm: OverviewViewModel, nav: Nav) {
+private fun PinnedRow(pin: Pin, vm: OverviewViewModel, nav: Nav, rowActions: ReportRowActions) {
     val cs = MaterialTheme.colorScheme
     val label = pinLabel(pin.kind)
     val pinnedFor = stringResource(R.string.pinned_a11y, label)
@@ -183,7 +184,16 @@ private fun PinnedRow(pin: Pin, vm: OverviewViewModel, nav: Nav) {
                 Text(stringResource(R.string.pinned_hide))
             }
         }
-        DocumentRow(pin.report, onClick = { nav.report(pin.report.id) }, isNew = pin.report.dateCreated > vm.previousVisit, inCountry = true)
+        DocumentRow(
+            pin.report,
+            onClick = { nav.report(pin.report.id) },
+            isNew = pin.report.dateCreated > vm.previousVisit,
+            isRead = rowActions.isRead(pin.report),
+            isSaved = rowActions.isSaved(pin.report),
+            onToggleSave = { rowActions.toggleSave(pin.report) },
+            inCountry = true,
+            menu = { close -> rowActions.Menu(pin.report, close) },
+        )
     }
 }
 
@@ -216,7 +226,7 @@ private fun AppealRow(appeal: ProfileAppeal, onOpen: () -> Unit) {
 
 /** The blocks of the overview (10.5), for a country. */
 @Composable
-private fun OverviewPage(countryId: Long, name: String, country: CountryEntity?, vm: OverviewViewModel, nav: Nav) {
+private fun OverviewPage(countryId: Long, name: String, country: CountryEntity?, vm: OverviewViewModel, nav: Nav, rowActions: ReportRowActions) {
     val ov by vm.overview.collectAsStateWithLifecycle()
     val pins by vm.pins.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -224,14 +234,23 @@ private fun OverviewPage(countryId: Long, name: String, country: CountryEntity?,
         // Nothing fetched yet: blank while loading; the error banner above says why otherwise.
         if (ov.fetchedAt == null) return@LazyColumn
         val latest = ov.latest
-        pinnedItems(pins, vm, nav)
+        pinnedItems(pins, vm, nav, rowActions)
 
         // The report covering the latest period; an old period is said in plain words (12.2).
         val sitrep = latestSituation(latest + ov.sitreps)
         item(key = "sit") { SectionHeader(stringResource(R.string.overview_situation), stringResource(R.string.overview_situation_note)) }
         item(key = "sit_doc") {
             if (sitrep != null) {
-                DocumentRow(sitrep, onClick = { nav.report(sitrep.id) }, isNew = sitrep.dateCreated > vm.previousVisit, inCountry = true)
+                DocumentRow(
+                    sitrep,
+                    onClick = { nav.report(sitrep.id) },
+                    isNew = sitrep.dateCreated > vm.previousVisit,
+                    isRead = rowActions.isRead(sitrep),
+                    isSaved = rowActions.isSaved(sitrep),
+                    onToggleSave = { rowActions.toggleSave(sitrep) },
+                    inCountry = true,
+                    menu = { close -> rowActions.Menu(sitrep, close) },
+                )
             } else {
                 SmallEmpty(stringResource(R.string.overview_no_sitrep, name))
             }
@@ -254,7 +273,16 @@ private fun OverviewPage(countryId: Long, name: String, country: CountryEntity?,
                 }
             }
             appealDocs.isNotEmpty() -> items(appealDocs, key = { "ad" + it.id }) { r ->
-                DocumentRow(r, onClick = { nav.report(r.id) }, isNew = r.dateCreated > vm.previousVisit, inCountry = true)
+                DocumentRow(
+                    r,
+                    onClick = { nav.report(r.id) },
+                    isNew = r.dateCreated > vm.previousVisit,
+                    isRead = rowActions.isRead(r),
+                    isSaved = rowActions.isSaved(r),
+                    onToggleSave = { rowActions.toggleSave(r) },
+                    inCountry = true,
+                    menu = { close -> rowActions.Menu(r, close) },
+                )
             }
             else -> item(key = "needs_empty") { SmallEmpty(stringResource(R.string.overview_no_appeal, name)) }
         }
@@ -269,7 +297,16 @@ private fun OverviewPage(countryId: Long, name: String, country: CountryEntity?,
         }
         if (analyses.isEmpty()) item(key = "analysis_empty") { SmallEmpty(stringResource(R.string.overview_no_analysis, name)) }
         items(analyses, key = { "an" + it.id }) { r ->
-            DocumentRow(r, onClick = { nav.report(r.id) }, isNew = r.dateCreated > vm.previousVisit, inCountry = true)
+            DocumentRow(
+                r,
+                onClick = { nav.report(r.id) },
+                isNew = r.dateCreated > vm.previousVisit,
+                isRead = rowActions.isRead(r),
+                isSaved = rowActions.isSaved(r),
+                onToggleSave = { rowActions.toggleSave(r) },
+                inCountry = true,
+                menu = { close -> rowActions.Menu(r, close) },
+            )
         }
 
         // Reports posted: two rolling windows of 7 days (tour-a2.md 6.3), from the format facets.

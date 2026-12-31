@@ -100,6 +100,12 @@ data class Settings(
     val updateHeldUntil: Long = 0,
     /** "Appearance": the name of an [Appearance], System when unset (v0.6). */
     val appearance: String = Appearance.SYSTEM.name,
+    /** "Colour palette": the name of a [ColorPalette], Default when unset (v0.9). */
+    val palette: String = ColorPalette.DEFAULT.name,
+    /** "High contrast" (Settings > Accessibility): WCAG AAA palette and non-color text cues. */
+    val highContrast: Boolean = false,
+    /** "Sans-serif reading text" (Settings > Accessibility): Inter instead of Literata in reports/PDFs. */
+    val sansReading: Boolean = false,
 )
 
 /** The first launch setup shows until it is done: never again for a reader who updates. */
@@ -249,6 +255,9 @@ class SettingsStore(
         val updateDismissedAt = UpdateDismissedMigration.AT
         val updateHeldUntil = longPreferencesKey("update_held_until")
         val appearance = stringPreferencesKey("appearance")
+        val palette = stringPreferencesKey("palette")
+        val highContrast = booleanPreferencesKey("high_contrast")
+        val sansReading = booleanPreferencesKey("sans_reading")
         fun country(id: Long) = stringPreferencesKey("country_$id")
     }
 
@@ -298,6 +307,9 @@ class SettingsStore(
             updateDismissedAt = p[Keys.updateDismissedAt] ?: 0,
             updateHeldUntil = p[Keys.updateHeldUntil] ?: 0,
             appearance = Appearance.of(p[Keys.appearance]).name,
+            palette = ColorPalette.of(p[Keys.palette]).name,
+            highContrast = p[Keys.highContrast] ?: false,
+            sansReading = p[Keys.sansReading] ?: false,
         )
     }
 
@@ -356,6 +368,12 @@ class SettingsStore(
     }
 
     suspend fun setAppearance(appearance: Appearance) = store.edit { it[Keys.appearance] = appearance.name }
+
+    suspend fun setPalette(palette: ColorPalette) = store.edit { it[Keys.palette] = palette.name }
+
+    suspend fun setHighContrast(on: Boolean) = store.edit { it[Keys.highContrast] = on }
+
+    suspend fun setSansReading(on: Boolean) = store.edit { it[Keys.sansReading] = on }
 
     suspend fun setFollowingVisitAt(at: Long) = store.edit { it[Keys.followingVisitAt] = at }
 

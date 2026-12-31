@@ -33,3 +33,19 @@ enum class Appearance {
         fun of(name: String?): Appearance = entries.firstOrNull { it.name == name } ?: SYSTEM
     }
 }
+
+/**
+ * Optional colour palettes (Settings > Reading, from the art director's directions):
+ * - DEFAULT: crisp white/ink news grammar with cobalt accent (A2).
+ * - PAPER: warm newsprint paper with editorial crimson pencil accent (Direction A, Edition).
+ * - ATLAS: soft linen paper with deep spruce-teal accent (Direction C, Atlas).
+ * - FIELD: warm stone / OLED night with ochre-amber signal accent (Direction B, Field log).
+ * Stored by name so adding or reordering palettes never moves a reader's choice.
+ */
+enum class ColorPalette {
+    DEFAULT, PAPER, ATLAS, FIELD;
+
+    companion object {
+        fun of(name: String?): ColorPalette = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}

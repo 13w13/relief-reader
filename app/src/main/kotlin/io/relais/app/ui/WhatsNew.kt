@@ -126,6 +126,17 @@ object WhatsNew {
                 Line(R.string.whats_new_081_lead_3, R.string.whats_new_081_text_3),
             ),
         ),
+        Release(
+            versionCode = 20,
+            label = "0.9",
+            lines = listOf(
+                Line(R.string.whats_new_09_lead_1, R.string.whats_new_09_text_1),
+                Line(R.string.whats_new_09_lead_2, R.string.whats_new_09_text_2),
+                Line(R.string.whats_new_09_lead_3, R.string.whats_new_09_text_3),
+                Line(R.string.whats_new_09_lead_4, R.string.whats_new_09_text_4),
+                Line(R.string.whats_new_09_lead_5, R.string.whats_new_09_text_5),
+            ),
+        ),
     )
 
     /** The lines of exactly this version, for the sheet after an update; null: no sheet. */
